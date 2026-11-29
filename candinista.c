@@ -35,6 +35,7 @@
 #include <assert.h>
 #include <fcntl.h>
 #include <time.h>
+#include <poll.h>
 #include <sys/ioctl.h>
 #include <linux/ioctl.h>
 #include <sys/stat.h>
@@ -60,154 +61,263 @@
 #include "gtk-glue.h"
 #include "datalogging.h"
 
-Configuration* cfg;
-int raw_output = 0;
+Configuration *cfg;
 
 /*
  * Called when there is can data ready to be read. Read it from the frame, interpolate and convert if required
  * and update the corresponding display widgets.
  */
-static gboolean
-can_data_ready_task (GIOChannel* input_channel, GIOCondition condition, gpointer data)
+static int
+process_can_frame (struct can_frame* frame)
 {
-    (void) condition;
-    (void) data;
-  
-    double temp;
-    struct can_frame frame;
-    gsize bytes_read; 
-
-    if (G_IO_STATUS_NORMAL != g_io_channel_read_chars (input_channel,
-                                                       (gchar*) &frame, sizeof (struct can_frame),
-                                                       &bytes_read, NULL)) {
-        return FALSE;
-    }
-
     /*
      * 1) CAN Data is ready and has been read
      * 2) Find each sensor group with matching CAN ID in turn
-     * 3) for each matching sensor group, find the linked panel group and then use
-     *      that to find the current panel
-     * 4) for each sensor in the sensor group, retrieve the corresponding CAN data
-     *      and send to the current panel
+     * 3) for each matching sensor group, find the linked panel group and then
+     * use that to find the current panel 4) for each sensor in the sensor
+     * group, retrieve the corresponding CAN data and send to the current panel
      * 4a) have to make sure that ids match so that not all panels have to use
      *      all sensors
      * 4b) have to send multiplexing data (and can_id for some reason)
      */
 
-    sensor_group* sg = cfg -> sensor_groups;
+    if (frame -> can_id & (CAN_RTR_FLAG | CAN_ERR_FLAG)) {
+        FALSE;
+    }
 
-    while (sg < (cfg -> sensor_groups + cfg -> sensor_group_count)) {
-        if (((unsigned int) sg -> can_id  & CAN_SFF_MASK) != (frame.can_id & CAN_SFF_MASK)) {
-            sg++;
+    uint32_t can_id;
+
+    if (frame -> can_id & CAN_EFF_FLAG) {
+        /* Extended frame */
+        can_id = frame -> can_id & CAN_EFF_MASK;
+    } else {
+        /* Standard frame */
+        can_id = frame -> can_id & CAN_SFF_MASK;
+    }
+
+    for (int i = 0; i < cfg -> sensor_count; i++) {
+
+        Sensor *s = s = &cfg -> sensors[i];
+
+        if (s >= cfg -> sensors + cfg -> sensor_count) {
+            s = cfg -> sensors;
+        }
+
+        if (((unsigned int) s -> can_id  & CAN_SFF_MASK) != (can_id & CAN_SFF_MASK)) {
+            s++;
             continue;
         }
 
-        /* reaching here means that a sensor group with matching CAN_ID has been
-         * located. */
-
-        Panel **p = sg -> linked_panel_group -> current;
-        /* All sensor data from a matching sensor group goes to the same panel.
-         * Sensors are sorted by row, column so this assumption is safe.
-         */
-
-        Sensor* s = sg -> first;
-
-        /* not sure this pointer math works */
-        while (s <= sg -> last) {
-            if (sensor_get_id (s) != panel_get_id (*p)) {
-                s++;
-                /*
-                 * The idea here is that a single row column location can have more than one pairing between
-                 * sensors and panels. Meaning that some panels may use some sensors, while others use others sensors.
-                 */
-                continue; 
-            }
+        if (s -> multiplexed) {
+            int m = s -> multiplexer_offset;
             
-            /*
-             * retrieve the individual data values from the can frame. This handles up to 4 bytes. 
-             * would need to be expanded for larger data sizes
-             */
-            int offset = sensor_get_can_data_offset (s);
-            int width = sensor_get_can_data_width(s);
-
-            if (offset < 0 || width < 1 || width > 4 || offset + width > CAN_MAX_DLEN) {
-                fprintf (stderr, "Unsupported CAN BUS field width %d or offset %d\n", width, offset);
+            if (m < 0 || m >= frame -> len) {
                 continue;
             }
-    
-            int x = frame.data[offset];
-    
-            switch (width) {
-            case 1:
-                break;
-            case 2:
-                x = (x << 8) | frame.data[offset + 1];
-                x = (x << 16);
-                x = (x >> 16);
-                break;
-            case 3:
-                x = (x << 8) | frame.data[offset + 1];
-                x = (x << 8) | frame.data[offset + 2];
-                break;
-            case 4:
-                x = (x << 8) | frame.data[offset + 1];
-                x = (x << 8) | frame.data[offset + 2];
-                x = (x << 8) | frame.data[offset + 3];
-                break;
-            default:
-                break;
+
+            if (frame -> data[m] != s -> multiplexer_value) {
+                continue;
             }
+        }
 
-            temp = x;
+        /* reaching here means that a sensor with matching CAN_ID has been located. */
+        int offset = sensor_get_can_data_offset (s);
+        int width = sensor_get_can_data_width(s);
 
-            if (0 == raw_output) {
-                if (0 != sensor_get_n_values (s)) {
-                    /* apply interpolation */
-                    temp = linear_interpolate (temp,
-                                               sensor_get_x_values (s),
-                                               sensor_get_y_values (s),
-                                               sensor_get_n_values (s));
-                }
-
-                double scale = sensor_get_scale (s);
-                if (0 != scale) {
-                    temp *= scale;
-                }
-
-                temp += sensor_get_offset (s);
-            }
-
-            /* not sure this pointer math works */
-            panel_set_value (*p, temp, s - sg -> first, frame.can_id);
-      
+        if (offset < 0 || width < 1 || width > 4 || offset + width > CAN_MAX_DLEN || offset + width > frame -> len) {
+            fprintf(
+                stderr,
+                "Unsupported CAN BUS field width %d or offset %d for CAN ID %x\n",
+                width, offset, s -> can_id);
             s++;
+            continue;
+        }
+    
+        uint32_t x = 0;
+
+        if (!s -> little_endian) {
+            for (int i = 0; i < width; i++) {
+                x = (x << 8) | frame -> data[offset + i];
+            }
+        } else {
+            for (int i = 0; i < width; i++) {
+                x |= (uint32_t) frame -> data[offset + i] << (8 * i);
+            }
         }
 
-        /* not sure this pointer math works */
-        if ((0 != data_logging) && (0 != (s - sg -> first))) {
-            log_data (&frame);
+       /* Convert to signed or unsigned engineering value. */
+
+        double value = (double) x;
+
+        if (s -> is_signed) {
+            int bits = width * 8;
+
+            if (x & (UINT32_C(1) << (bits - 1))) {
+                value -= (double) (UINT64_C(1) << bits);
+            }
         }
 
-        sg++;
+        if (0 != sensor_get_n_values (s)) {
+            /* apply interpolation */
+            value = linear_interpolate (value,
+                                        sensor_get_x_values (s),
+                                        sensor_get_y_values (s),
+                                        sensor_get_n_values (s));
+        }
+
+        double scale = sensor_get_scale (s);
+        if (0 != scale) {
+            value *= scale;
+        }
+
+        value += sensor_get_offset (s);
+        register_write (s -> data_register_id, value);
+        s++;
     }
 
     return TRUE;
 }
 
-static panel_group *
-get_panel_group_for_row_col(int row_index, int column_index) {
-    panel_group *pg;
-    for (pg = cfg -> panel_groups;
-         pg < cfg -> panel_groups + cfg -> panel_group_count; pg++) {
-        Panel* p = *pg -> current;
-      if ((p -> row_index == row_index) &&
-          (p -> column_index == column_index)) {
-        return (pg);
-      }
+
+static int open_can_socket(void)
+{
+    struct sockaddr_can addr = {0};
+    struct ifreq ifr = {0};
+
+    if (strlen(can_socket_name) >= sizeof(ifr.ifr_name)) {
+        g_warning("CAN interface name too long");
+        return -1;
     }
 
-    return (NULL);
+    int s = socket(PF_CAN, SOCK_RAW, CAN_RAW);
+
+    if (-1 == s) {
+        perror("CAN socket");
+        return -1;
+    }
+
+    strcpy(ifr.ifr_name, can_socket_name);
+
+    if (ioctl(s, SIOCGIFINDEX, &ifr) == -1) {
+        perror("CAN ioctl");
+        close(s);
+        return -1;
+    }
+
+    addr.can_family = AF_CAN;
+    addr.can_ifindex = ifr.ifr_ifindex;
+
+    if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) == -1) {
+        perror("CAN bind");
+        close(s);
+        return -1;
+    }
+
+    return s;
+}
+
+static gboolean can_thread_exited(gpointer user_data)
+{
+    (void) user_data;
+    
+    g_print("CAN reader thread has exited\n");
+
+    // Update application state
+    // Display an error message
+    // Mark sensor registers as invalid
+
+    return G_SOURCE_REMOVE;
+}
+
+static gpointer can_thread(gpointer user_data)
+{
+    int shutdown_fd = GPOINTER_TO_INT(user_data);
+  
+
+    int s = open_can_socket();
+
+    struct pollfd fds[2] = {
+        {.fd = s, .events = POLLIN},
+        {.fd = shutdown_fd, .events = POLLIN}
+    };
+
+    if (s != -1) {
+        while (1) {
+
+            int ret = poll(fds, 2, 2000);
+              
+            if (ret < 0) {
+                if (errno == EINTR) {
+                    continue;
+                }
+              
+                break;
+            }
+
+            /* Shutdown requested? */
+            if (fds[1].revents & POLLIN) {
+                break;
+            }
+
+            /* CAN socket error? */
+            if (fds[0].revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                break;
+            }
+
+            /* CAN message available? */
+            if (fds[0].revents & POLLIN) {
+
+                struct can_frame frame;
+                ssize_t n = read(s, &frame, sizeof(frame));
+
+                if (n == sizeof(frame)) {
+                    process_can_frame(&frame);
+                } else {
+                    g_warning("Unexpected CAN frame size: %zd", n);
+                }
+            }
+        }
+
+        close(s);
+    }
+
+    g_idle_add(can_thread_exited, user_data);
+
+    return NULL;
+}
+
+
+Panel**
+activate_next_panel (Panel** p)
+{
+
+    Panel** q = p + 1;
+        
+    while (q < cfg -> panels + cfg -> panel_count) {
+        if (((*p) -> row_index == (*q) -> row_index)
+            && ((*p) -> column_index == (*q) -> column_index)) {
+            break;
+        }
+        
+        q++;
+    }
+
+    if (q == (cfg -> panels + cfg -> panel_count)) {
+        q = cfg -> panels;
+        while (q <= p) {
+            if (((*p) -> row_index == (*q) -> row_index)
+                && ((*p) -> column_index == (*q) -> column_index)) {
+                break;
+            }
+        
+            q++;
+        }
+    }
+
+    (*p) -> visible = 0;
+    (*q) -> visible = 1;
+    
+    return (q);
 }
 
 /*
@@ -219,7 +329,7 @@ on_pressed(GtkGestureClick* gesture,
            int              n_press,
            double           x,
            double           y,
-           gpointer         user_data)
+           gpointer         caller_data)
 {
     (void) gesture;
     (void) n_press;
@@ -228,36 +338,23 @@ on_pressed(GtkGestureClick* gesture,
   
     typedef struct {
         GtkDrawingArea* drawing_area;
-        Panel* cg;
+        Panel** caller_panel;
         int timeout_id;
-    } cx;
+    } caller_data_struct;
 
-    cx* ctx = (cx*) user_data;
+    caller_data_struct* ctx = (caller_data_struct*) caller_data;
+    Panel** p = ctx -> caller_panel;
 
-    int column_index = panel_get_column_index (ctx -> cg);
-    int row_index = panel_get_row_index (ctx -> cg);
-
-    panel_group* pg = get_panel_group_for_row_col(row_index, column_index);
-
-    if (pg -> first >= pg -> last) {
-      return;
-    }
+    p = activate_next_panel (p);
     
-    if (pg -> current >= pg -> last) {
-      pg -> current = pg -> first;
-    } else {
-      pg -> current++;
-    }
+    if (NULL != p) {
+        ctx -> caller_panel = p;
 
-    if (NULL != pg -> current) {
-        ctx -> cg = *pg -> current;
-
-        gtk_drawing_area_set_draw_func(ctx -> drawing_area, (*pg -> current) -> vtable -> draw,
-                                       *pg -> current, NULL);
+        gtk_drawing_area_set_draw_func(ctx -> drawing_area, (*p) -> vtable -> draw, p, NULL);
 
         gtk_widget_queue_draw(GTK_WIDGET(ctx -> drawing_area));
         
-        int timeout = panel_get_timeout (*pg -> current);
+        int timeout = panel_get_timeout ((*p));
         g_source_remove (ctx -> timeout_id);
         ctx -> timeout_id =
             g_timeout_add((0 == timeout) ? DEFAULT_TIMEOUT : timeout,
@@ -295,7 +392,6 @@ activate (GtkApplication* app,
 
     (void) user_data;
     GtkWidget* window;
-    Panel* p;
 
     window = gtk_window_new ();
     g_return_if_fail (GTK_IS_WIDGET (window));
@@ -313,27 +409,27 @@ activate (GtkApplication* app,
     gtk_window_set_child (GTK_WINDOW (window), GTK_WIDGET(grid));
     gtk_grid_set_column_homogeneous (grid, TRUE);
 
+    Panel** p = cfg -> panels;
 
-    panel_group *pg;
-
-    for (pg = cfg -> panel_groups;
-         pg < cfg -> panel_groups + cfg -> panel_group_count; pg++) {
+    while (p < cfg -> panels + cfg -> panel_count) {
+        if (0 == (*p) -> visible) {
+            p++;
+            continue;
+        }
+        
         GtkDrawingArea* drawing_area = GTK_DRAWING_AREA(gtk_drawing_area_new());
-
         gtk_widget_set_hexpand (GTK_WIDGET(drawing_area), TRUE);
         gtk_widget_set_vexpand (GTK_WIDGET(drawing_area), TRUE);
 
-        p = *pg -> current;
-            
         assert (NULL != p);
 	
         struct {
             GtkDrawingArea* drawing_area;
-            Panel* cg;
+            Panel** cg;
             int timeout_id;
         }* ctx = g_new0 (typeof (*ctx), 1);
 
-        guint timeout = panel_get_timeout (p);
+        guint timeout = panel_get_timeout (*p);
 
         ctx -> drawing_area = drawing_area;
         ctx -> cg = p;
@@ -346,47 +442,20 @@ activate (GtkApplication* app,
         g_signal_connect (drawing_area, "destroy",
                           G_CALLBACK (on_drawing_area_destroy), ctx);
 
-        gtk_drawing_area_set_draw_func (drawing_area, p -> vtable -> draw, p, NULL);
+        gtk_drawing_area_set_draw_func (drawing_area, (*p) -> vtable -> draw, p, NULL);
       
         GtkGesture* click = gtk_gesture_click_new();
         g_signal_connect (click, "pressed",
                           G_CALLBACK (on_pressed), ctx);
 
         gtk_widget_add_controller (GTK_WIDGET (drawing_area), GTK_EVENT_CONTROLLER (click));
-        gtk_grid_attach(grid, GTK_WIDGET(drawing_area), p -> column_index,
-                        p -> row_index, 1, 1);
+        gtk_grid_attach(grid, GTK_WIDGET(drawing_area), (*p) -> column_index,
+                        (*p) -> row_index, 1, 1);
+
+        p++;
     }
 
     gtk_window_present(GTK_WINDOW(window));
-}
-
-/*
- * Build a socket to read can bus data.
- */
-static GIOChannel*
-can_setup () {
-    int s;
-    struct sockaddr_can addr;
-    struct ifreq ifr;
-    GIOChannel* input_channel;
-    
-    if ((s = socket(PF_CAN, SOCK_RAW, CAN_RAW)) == -1) {
-        return NULL;
-    }
-
-    strcpy (ifr.ifr_name, can_socket_name);
-    ioctl (s, SIOCGIFINDEX, &ifr);
-	
-    addr.can_family  = AF_CAN;
-    addr.can_ifindex = ifr.ifr_ifindex;
-
-    if (bind(s, (struct sockaddr*)&addr, sizeof(addr)) == -1) {
-        return NULL;
-    }
-  
-    input_channel = g_io_channel_unix_new (s);
-    g_io_channel_set_encoding (input_channel, NULL, NULL);
-    return input_channel;
 }
 
 int
@@ -396,6 +465,8 @@ main (int argc, char** argv) {
     int status;
     int option;
 
+    (void) input_channel;
+    
     get_environment_variables ();
 
     if (NULL == (cfg = configuration_load_yaml (config_file_name))) {
@@ -416,15 +487,6 @@ main (int argc, char** argv) {
             exit (0);
             break;
 
-        case 'g':
-            group_print (stdout, cfg);
-            exit (0);
-            break;
-
-        case 'r':
-            raw_output = 1;
-            break;
-
         default:
             fprintf (stderr,
                      "Usage: %s options device_name.\n"
@@ -437,26 +499,40 @@ main (int argc, char** argv) {
         }
     }
 
-    if (NULL == (input_channel = can_setup ())) {
-        perror ("Error in socket bind");
-        return -1;
-    }
 
-    app = gtk_application_new ("org.gtk.example", G_APPLICATION_NON_UNIQUE);
+    app = gtk_application_new("org.gtk.example",
+                              G_APPLICATION_NON_UNIQUE);
+
     g_signal_connect(app, "activate", G_CALLBACK(activate), NULL);
-    g_io_add_watch (input_channel, G_IO_IN, can_data_ready_task, NULL);
 
-    /* not sure why this is required, but g_application_run will throw an error if it is called with
-     * additional flags in argv (e.g., -n).
-     */
+    int shutdown_pipe[2];
+
+    if (pipe(shutdown_pipe) == -1) {
+        perror("pipe");
+        exit(EXIT_FAILURE);
+    }
+    
+    GThread *reader = g_thread_new("can-reader",
+                                   can_thread,
+                                   GINT_TO_POINTER(shutdown_pipe[0]));
+
     argv[1] = NULL;
-
     argc = 1;
+
     status = g_application_run(G_APPLICATION(app), argc, argv);
 
-    g_object_unref (app);
-    cfg_free (cfg);
-  
+    /* Request CAN reader termination here. */
+    write(shutdown_pipe[1], "XXX", 1);
+
+    /* Wait for the CAN reader to terminate. */
+    g_thread_join(reader);
+
+    close(shutdown_pipe[0]);
+    close(shutdown_pipe[1]);
+
+    g_object_unref(app);
+
+    cfg_free(cfg);
+
     return status;
 }
-       

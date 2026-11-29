@@ -5,26 +5,8 @@
 #include <math.h>
 
 #include "units.h"
+#include "registers.h"
 #include "sensor.h"
-
-data_register data_registers[DATA_REGISTER_COUNT];
-
-Sensor* sensor_create (SensorParameters* st) {
-  Sensor *s = calloc (1, sizeof *s);
-  s -> name  = strdup (st -> name);
-  s -> can_id = st -> can_id;
-  s -> can_data_offset = st -> can_data_offset;
-  s -> can_data_width = st -> can_data_width;
-  s -> x_values = st -> x_values;
-  s -> y_values = st -> y_values;
-  s -> n_values = st -> n_values;
-  s -> scale = isnan (st -> scale) ? 1 : st -> scale;
-  s -> offset = isnan (st -> offset) ? 0 : st -> offset;
-  s -> column_index = st -> column_index;
-  s -> row_index = st -> row_index;
-  s -> id = st -> id;
-  return s;
-}
 
 void sensor_destroy (Sensor* s) {
   fprintf (stderr, "freeing %s\n", s -> name);
@@ -61,9 +43,6 @@ void sensor_print (FILE* fp, const Sensor* s)
     fprintf (fp, "    can_data_offset: %d\n", s -> can_data_offset);
     fprintf (fp, "    can_data_width: %d\n", s -> can_data_width);
 
-    fprintf (fp, "    column_index: %d\n", s -> column_index);
-    fprintf (fp, "    row_index: %d\n", s -> row_index);
-
     if (!isnan (s -> offset) && (0 != s -> offset)) {
       fprintf (fp, "    offset: %g\n", s -> offset);
     }
@@ -72,5 +51,5 @@ void sensor_print (FILE* fp, const Sensor* s)
       fprintf (fp, "    scale: %g\n", s -> scale);
     }
 
-    fprintf (fp, "    id: %d\n", s -> id);
+    fprintf (fp, "    data_register_id: %d\n", s -> data_register_id);
 }

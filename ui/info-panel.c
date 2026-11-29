@@ -23,7 +23,7 @@ void draw_info_panel (GtkDrawingArea* area,
 				gpointer user_data)
 {
   (void) area;
-  InfoPanel* rp = user_data;
+  InfoPanel* rp = *(InfoPanel**) user_data;
   char buffer[80];
 
   if (NULL == rp) {
@@ -89,16 +89,8 @@ void print_info_panel (FILE* fp, const Panel* g) {
   (void) g;
 }
 
-static void set_value (Panel* g, double value, int sensor_offset, int can_id) {
-  (void) g;
-  (void) value;
-  (void) sensor_offset;
-  (void) can_id;
-}
-
 static const struct PanelVTable info_vtable = {
   .draw = draw_info_panel,
-  .set_value = set_value,
   .print = (void (*) (FILE*, const Panel*)) print_info_panel,
 };
 

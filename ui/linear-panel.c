@@ -23,13 +23,18 @@ void draw_linear_gauge_panel (GtkDrawingArea* area,
 				gpointer user_data)
 {
   (void) area;
-  LinearPanel* rp = user_data;
+  LinearPanel* rp = *(LinearPanel**) user_data;
   char buffer[80];
   int i;
 
   assert (NULL != rp);
 
-  double value = convert_units (rp -> value, rp -> base.units);
+  double d;
+  if (!register_read(rp -> base.data_register_ids[0], &d)) {
+      return;
+  }
+
+  double value = convert_units(d, rp -> base.units);
   int foreground_color = get_fg_color ((Panel*)rp, value);
   int background_color = rp -> base.background_color;
   
@@ -130,17 +135,8 @@ void print_linear_panel (FILE* fp, const Panel* g) {
 
 }
 
-static void set_value (Panel* g, double value, int sensor_count, int can_id) {
-  (void) sensor_count;
-  (void) can_id;
-
-  LinearPanel* rp = (LinearPanel*) g;
-  rp -> value = value;
-}
-
 static const struct PanelVTable linear_vtable = {
   .draw = draw_linear_gauge_panel,
-  .set_value = (void (*) (Panel*, double, int, int)) set_value,
   .print = (void (*) (FILE*, const Panel*)) print_linear_panel,
 };
 
@@ -157,10 +153,6 @@ Panel* create_linear_gauge_panel (Panel* p) {
 
   panel_init_base (p, (Panel*) lg);
   lg -> base.vtable = &linear_vtable;
-  
-//  lg -> output_format = DEFAULT_OUTPUT_FORMAT;
-
-//  strcpy (lg -> label, p -> label);
   
   lg -> bargraph_origin_x = DEFAULT_BARGRAPH_ORIGIN_X;
   lg -> bargraph_origin_y = DEFAULT_BARGRAPH_ORIGIN_Y;

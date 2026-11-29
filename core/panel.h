@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <gtk/gtk.h>
 #include "units.h"
+#include "registers.h"
 #include "sensor.h"
 
 #define DEFAULT_TIMEOUT 600
@@ -32,21 +33,17 @@ typedef struct Panel Panel;
 
 struct PanelVTable {
   GtkDrawingAreaDrawFunc draw;
-  void (*set_value) (Panel *g, double value, int sensor_count, int can_id);
   void (*print) (FILE* fp, const Panel* g);
 };
 
 typedef struct Panel {
     const struct PanelVTable *vtable;  
-    void (*draw)(void* area, cairo_t* cr, int height, int width, void* p); 
-    void (*print)(FILE* fp, const Panel* g); 
-
     char name[80];
     panel_type type;
     int row_index;
     int column_index;
     int layer_index;
-    int border;                       
+    bool border;                       
 
     double min;                       
     double max;                       
@@ -67,12 +64,11 @@ typedef struct Panel {
     int low_warn_color;
 
     int timeout;
-    int id;
+    bool visible;
+    char output_format[80];
 
-    char output_format[80];           
-
-    int data_register_ids[DATA_REGISTER_COUNT];
-    int data_register_id_counter;
+    unsigned int data_register_ids[RLAST - RZERO];
+    unsigned int data_register_id_count;
 } Panel;
 
 /* lifecycle */
@@ -85,18 +81,16 @@ Panel* create_text_panel (Panel* p);
 void panel_init_base (Panel* p, Panel* lg);
 
 /* base functions (work for all panel types) */
-static inline int panel_get_column_index (const Panel* g)            { return (g -> column_index); }
-static inline int panel_get_row_index (const Panel* g)            { return (g -> row_index); }
-static inline int panel_get_layer_index (const Panel* g)            { return (g -> layer_index); }
+static inline int panel_get_column_index (const Panel* g)       { return (g -> column_index); }
+static inline int panel_get_row_index (const Panel* g)          { return (g -> row_index); }
+static inline int panel_get_layer_index (const Panel* g)        { return (g -> layer_index); }
 static inline int panel_get_timeout (const Panel* g)            { return (g -> timeout); }
-static inline int panel_get_id (const Panel* g)                 { return (g -> id); }
 static inline panel_type panel_get_type (const Panel *g)        { return (g -> type); }
 static inline void panel_destroy (Panel* g)                     { free (g); }
 
 int get_fg_color (const Panel* g, const double value);
 
 /* virtual functions */
-void   panel_set_value (Panel* g, double value, int sensor_count, int can_id);
 void   panel_print (FILE* fp, const Panel* g);
 //void   panel_draw (Panel* g, void* cairo_ctx);
 #endif

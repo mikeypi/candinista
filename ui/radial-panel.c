@@ -25,13 +25,18 @@ draw_radial_gauge_panel (GtkDrawingArea* area,
 			 gpointer user_data)
 {
   (void) area;
-  RadialPanel* rp = user_data;
+  RadialPanel* rp = *(RadialPanel**) user_data;
   
   char buffer[80];
   
   assert (NULL != rp);
 
-  double value = convert_units (rp -> value, rp -> base.units);
+  double d;
+  if (!register_read(rp -> base.data_register_ids[0], &d)) {
+      return;
+  }
+
+  double value = convert_units(d, rp -> base.units);
   int foreground_color = get_fg_color ((Panel*)rp, value);
   int background_color = rp -> base.background_color;
 
@@ -218,16 +223,8 @@ static void print_radial_gauge_panel (FILE* fp, const Panel* g)
   fprintf (fp, "    units: \"%s\"\n", str_from_unit_enum (rp -> base.units));
 }
 
-static void set_value (Panel* g, double value, int sensor_count, int can_id) {
-  (void) sensor_count;
-  (void) can_id;
-  RadialPanel* rp = (RadialPanel*) g;
-  rp -> value = value;
-}
-
 static const struct PanelVTable radial_vtable = {
   .draw = draw_radial_gauge_panel,
-  .set_value = (void (*) (Panel*, double, int, int)) set_value,
   .print = (void (*)(FILE*, const struct Panel*)) print_radial_gauge_panel,
 };
 

@@ -5,10 +5,6 @@
 #include "candinista.h"
 #include "panel.h"
 
-/* vtable functions (implemented in the various panel files) */
-//void panel_draw (Panel* g, void* cr)                                   { g -> vtable -> draw (g, cr, 0, 0, NULL); }
-void panel_set_value (Panel* g, double value, int offset, int can_id)  { g -> vtable -> set_value (g, value, offset, can_id); }
-
 char*
 string_from_panel_type_enum (const panel_type t) {
   switch (t) {
@@ -22,6 +18,20 @@ string_from_panel_type_enum (const panel_type t) {
   case UNKNOWN_PANEL: 
   default: return ("unknown panel type");
   }
+}
+
+static void print_int_array (FILE* fp, const char* label,
+                               unsigned int* v,
+                               size_t count)
+{
+  fprintf (fp, "%s: [", label);
+  for (size_t i = 0; i < count; i++) {
+    fprintf (fp, "%d", v[i]);
+    if (i + 1 < count)
+      fprintf (fp, ", ");
+  }
+
+  fprintf (fp, "]\n");
 }
 
 void panel_print (FILE* fp, const Panel* g) {
@@ -56,16 +66,17 @@ void panel_print (FILE* fp, const Panel* g) {
     fprintf (fp, "    timeout: %d\n", g -> timeout);
   }
 
-  fprintf (fp, "    id: %d\n", g -> id);
-  g -> vtable -> print (fp, g);
+  g -> vtable -> print(fp, g);
+
+  print_int_array (fp, "    register indicies", (unsigned int *)g -> data_register_ids, g -> data_register_id_count);
 }      
 
 void panel_init_base (Panel* p, Panel* lg) {
 
   memcpy (lg, p, sizeof (Panel));
 
-  sprintf(lg -> name, "%s-%d-%d-%d-%d", string_from_panel_type_enum(lg -> type),
-          lg -> column_index, lg -> row_index, lg -> layer_index, lg -> id);
+  sprintf(lg -> name, "%s-%d-%d-%d", string_from_panel_type_enum(lg -> type),
+          lg -> column_index, lg -> row_index, lg -> layer_index);
 }
 
 int

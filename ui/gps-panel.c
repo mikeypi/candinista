@@ -10,6 +10,7 @@
 #include <assert.h>
 
 #include "units.h"
+#include "registers.h"
 #include "sensor.h"
 #include "panel.h"
 #include "cairo-misc.h"
@@ -25,7 +26,7 @@ void draw_gps_panel (GtkDrawingArea* area,
 {
   (void) area;
   
-  GPSPanel* rp = user_data;
+  GPSPanel* rp = *(GPSPanel**) user_data;  
   assert (NULL != rp);
 
   int background_color = rp -> base.background_color;
@@ -53,40 +54,100 @@ void draw_gps_panel (GtkDrawingArea* area,
 
   xx = 50;
   yy = 43;
-  
-  sprintf (abuf, "%.1f", rp -> lattitude);
+
+#define ECUMASTERS_LATTITUDE_REGISTER 0
+#define ECUMASTERS_LONGITUDE_REGISTER 1
+#define ECUMASTERS_SPEED_REGISTER 2
+#define ECUMASTERS_ALTITUDE_REGISTER 3
+#define ECUMASTERS_SAT_COUNT_REGISTER 4
+#define ECUMASTERS_GPS_STATUS_REGISTER 5
+#define ECUMASTERS_HEADING_MOTION_REGISTER 6
+#define ECUMASTERS_VEHICLE_MOTION_REGISTER 7
+#define ECUMASTERS_X_ACCELERATION_REGISTER 8
+#define ECUMASTERS_Y_ACCELERATION_REGISTER 9
+#define ECUMASTERS_Z_ACCELERATION_REGISTER 10
+#define ECUMASTERS_UTC_YEAR_REGISTER 11
+#define ECUMASTERS_UTC_MONTH_REGISTER 12
+#define ECUMASTERS_UTC_DAY_REGISTER 13
+#define ECUMASTERS_UTC_HOUR_REGISTER 14
+#define ECUMASTERS_UTC_MINUTE_REGISTER 15
+#define ECUMASTERS_UTC_SECOND_REGISTER 16
+
+  double d;
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_LATTITUDE_REGISTER], &d)) {
+      return;
+  }
+  sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
   
-  sprintf (abuf, "%.1f", rp -> longitude);
-  show_text_right_justified (cr, xx, yy, abuf, 5);
-  yy += delta_y;
-  
-  sprintf (abuf, "%.1f", rp -> speed);
-  show_text_right_justified (cr, xx, yy, abuf, 5);
-  yy += delta_y;
-  
-  sprintf (abuf, "%.1f", rp -> heading_motion);
-  show_text_right_justified (cr, xx, yy, abuf, 5);
-  yy += delta_y;
-  
-  sprintf (abuf, "%.1f", rp -> vehicle_motion);
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_LONGITUDE_REGISTER], &d)) {
+      return;
+  }
+  sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
 
-  sprintf (abuf, "%.1f", rp -> altitude);
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_SPEED_REGISTER], &d)) {
+      return;
+  }
+  sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
-
+  yy += delta_y;
+  
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_HEADING_MOTION_REGISTER], &d)) {
+      return;
+  }
+  sprintf (abuf, "%.1f", d);
+  show_text_right_justified (cr, xx, yy, abuf, 5);
+  yy += delta_y;
+  
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_VEHICLE_MOTION_REGISTER], &d)) {
+      return;
+  }
+  sprintf (abuf, "%.1f", d);
+  show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
 
-  struct tm gps = {
-    .tm_year = rp -> utc_year - 1900,   /* raw byte 26 + 100 = 126 = years since 1900 */
-    .tm_mon  = rp -> utc_month - 1,    /* 0-based: April=3 */
-    .tm_mday = rp -> utc_day,
-    .tm_hour = rp -> utc_hour,
-    .tm_min  = rp -> utc_minute,
-    .tm_sec  = rp -> utc_second,
-};
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_ALTITUDE_REGISTER], &d)) {
+      return;
+  }
+  sprintf (abuf, "%.1f", d);
+  show_text_right_justified (cr, xx, yy, abuf, 5);
+  yy += delta_y;
+
+  struct tm gps;
+  
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_YEAR_REGISTER], &d)) {
+      return;
+  }
+  gps.tm_year = d - 1900;
+  
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_MONTH_REGISTER], &d)) {
+      return;
+  }
+  gps.tm_mon = d - 1;
+  
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_DAY_REGISTER], &d)) {
+      return;
+  }  
+  gps.tm_mday = d;
+
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_HOUR_REGISTER], &d)) {
+      return;
+  }  
+  gps.tm_hour = d;
+
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_MINUTE_REGISTER], &d)) {
+      return;
+  }
+  gps.tm_min = d;
+
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_SECOND_REGISTER], &d)) {
+      return;
+  }  
+  gps.tm_sec = d;
+
 time_t t = timegm (&gps);
 struct tm *local = localtime (&t);
 
@@ -104,30 +165,56 @@ sprintf (abuf, "%02d-%02d-%04d  %02d:%02d:%02d",
   xx = 210;
   yy = 43;
 
-  sprintf (abuf, "%.1f", rp -> x_acceleration);
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_X_ACCELERATION_REGISTER], &d)) {
+      return;
+  }  
+  sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  sprintf (abuf, "%.1f", rp -> x_acceleration);
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_Y_ACCELERATION_REGISTER], &d)) {
+      return;
+  }  
+  sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  sprintf (abuf, "%.1f", rp -> x_acceleration);
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_Z_ACCELERATION_REGISTER], &d)) {
+      return;
+  }  
+  sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  sprintf (abuf, "%d", rp -> sat_count);
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_SAT_COUNT_REGISTER], &d)) {
+      return;
+  }  
+  sprintf (abuf, "%d", (int)d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  sprintf (abuf, "%d", rp -> gps_status);
+  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_GPS_STATUS_REGISTER], &d)) {
+      return;
+  }  
+  sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
   cairo_select_font_face (cr, "Orbitron", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
   cairo_set_font_size (cr, DEFAULT_LABEL_FONT_SIZE - 14);
 
-  char* labels[] = {"lat", "long", "speed", "h-motion", "v-motion", "alt", "x-accel", "y-accel", "z-accel", "sat count", "gps"};
+  char *labels[] = {
+    "lat",
+    "long",
+    "speed",
+    "h-motion",
+    "v-motion",
+    "alt",
+    "x-accel",
+    "y-accel",
+    "z-accel",
+    "sat count",
+    "gps"};
 
   xx = 100;
   yy = 43;
@@ -162,103 +249,6 @@ sprintf (abuf, "%02d-%02d-%04d  %02d:%02d:%02d",
   cairo_stroke (cr);
 }
 
-
-static void set_value (Panel* g, double value, int sensor_offset, int can_id) {
-  GPSPanel* rp = (GPSPanel*) g;
-  switch (can_id) {
-  case 0x400:
-    if (0 == sensor_offset) {
-      rp -> lattitude = value;
-      return;
-    }
-    if (1 == sensor_offset) {
-      rp -> longitude = value;
-      return;
-    }
-
-    break;
-    
-  case 0x401:
-    if (0 == sensor_offset) {
-      rp -> speed = value;
-      return;
-    }
-    if (1 == sensor_offset) {
-      rp -> altitude = value;
-      return;
-    }
-    if (2 == sensor_offset) {
-      rp -> sat_count = value;
-      return;
-    }
-    if (3 == sensor_offset) {
-      rp -> gps_status = value;
-      rp -> gps_status &= 0x7;
-      return;
-    }
-
-    break;
-    
-  case 0x402:
-    if (0 == sensor_offset) {
-      rp -> heading_motion = value;
-      return;
-    }
-    if (1 == sensor_offset) {
-      rp -> heading_motion = value;
-      return;
-    }
-
-    break;
-
-  case 0x403:
-    if (0 == sensor_offset) {
-      rp -> x_acceleration = value;
-      return;
-    }
-    if (1 == sensor_offset) {
-      rp -> y_acceleration = value;
-      return;
-    }
-    if (2 == sensor_offset) {
-      rp -> z_acceleration = value;
-      return;
-    }
-
-    break;
-
-  case 0x404:
-    if (0 == sensor_offset) {
-      rp -> utc_year = value;
-      return;
-    }
-    if (1 == sensor_offset) {
-      rp -> utc_month = value;
-      return;
-    }
-    if (2 == sensor_offset) {
-      rp -> utc_day = value;
-      return;
-    }
-    if (3 == sensor_offset) {
-      rp -> utc_hour = value;
-      return;
-    }
-    if (4 == sensor_offset) {
-      rp -> utc_minute = value;
-      return;
-    }
-    if (5 == sensor_offset) {
-      rp -> utc_second = value;
-      return;
-    }
-
-    break;
-  }
-
-  fprintf (stderr, "Bad can_id = %x / sensor_offset = %d\n", can_id, sensor_offset);  
-}
-
 void print_gps_panel (FILE* fp, const Panel* g)
 {
   (void) fp;
@@ -267,7 +257,6 @@ void print_gps_panel (FILE* fp, const Panel* g)
 
 static const struct PanelVTable gps_vtable = {
   .draw = draw_gps_panel,
-  .set_value = (void (*) (Panel*, double, int, int)) set_value,
   .print = (void (*) (FILE* fp, const Panel*)) print_gps_panel,
 };
 

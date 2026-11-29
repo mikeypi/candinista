@@ -5,30 +5,61 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
-#include <math.h>
 #include <assert.h>
 
 #include "units.h"
-#include "sensor.h"
 #include "panel.h"
 #include "cairo-misc.h"
-#include "gtk-glue.h"
-#include "candinista.h"
 #include "panel_specs.h"
 
-void draw_tpms_sub_panel (cairo_t* cr,
-			  TPMSPanel* rp,
-			  double x,
-			  double y,
-			  int panel_number,
-			  bool top,
-			  bool right) {
+#define HALTECH_TPMS_PRESSURE_FRONT_LEFT_REGISTER 0
+#define HALTECH_TPMS_TEMPERATURE_FRONT_LEFT_REGISTER 1
+#define HALTECH_TPMS_BATTERY_VOLTAGE_FRONT_LEFT_REGISTER 2
+
+#define HALTECH_TPMS_PRESSURE_FRONT_RIGHT_REGISTER 3
+#define HALTECH_TPMS_TEMPERATURE_FRONT_RIGHT_REGISTER 4
+#define HALTECH_TPMS_BATTERY_VOLTAGE_FRONT_RIGHT_REGISTER 5
+
+#define HALTECH_TPMS_PRESSURE_REAR_LEFT_REGISTER 6
+#define HALTECH_TPMS_TEMPERATURE_REAR_LEFT_REGISTER 7
+#define HALTECH_TPMS_BATTERY_VOLTAGE_REAR_LEFT_REGISTER 8
+
+#define HALTECH_TPMS_PRESSURE_REAR_RIGHT_REGISTER 9
+#define HALTECH_TPMS_TEMPERATURE_REAR_RIGHT_REGISTER 10
+#define HALTECH_TPMS_BATTERY_VOLTAGE_REAR_RIGHT_REGISTER 11
+
+void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
+                         int pressure_register,
+                         int temperature_register,
+                         int battery_voltage_register,
+                         int panel_number,
+                         bool top,
+                         bool right) {
+
+  double pressure;
+  double temperature;
+  double battery_voltage;
+  
+  if (!register_read(
+          rp -> base.data_register_ids[pressure_register], &pressure)) {
+  }
+  
+  if (!register_read(
+          rp -> base.data_register_ids[temperature_register], &temperature)) {
+  }
+
+  if (!register_read(
+          rp -> base.data_register_ids[battery_voltage_register], &battery_voltage)) {
+  }
+      
+
   double xx;
   double yy;
   char abuf[80];
   char bbuf[80];
-  
-  int foreground_color = get_fg_color ((Panel*)rp, rp -> pressure[panel_number]);
+    
+  int foreground_color = get_fg_color ((Panel*)rp, pressure);
+
   set_rgba (cr, foreground_color, 1.0);
   
   cairo_select_font_face (cr, "DSEG7Classic", CAIRO_FONT_SLANT_ITALIC, CAIRO_FONT_WEIGHT_NORMAL);
@@ -38,8 +69,8 @@ void draw_tpms_sub_panel (cairo_t* cr,
 
   /* Print Pressure and Temperature */
 
-  sprintf (abuf, "%.0f", rp -> pressure[panel_number]);
-  sprintf (bbuf, "%.0f", rp -> temperature[panel_number]);
+  sprintf (abuf, "%.0f", pressure);
+  sprintf (bbuf, "%.0f", temperature);
   
   int ax = strlen (abuf);
   int bx = strlen (bbuf);
@@ -94,7 +125,7 @@ void draw_tpms_panel (GtkDrawingArea* area,
 		      gpointer user_data)
 {
   (void) area;
-  TPMSPanel* rp = user_data;
+  TPMSPanel* rp = *(TPMSPanel**) user_data;  
   assert (NULL != rp);
 
   int background_color = rp -> base.background_color;
@@ -121,36 +152,45 @@ void draw_tpms_panel (GtkDrawingArea* area,
   cairo_line_to (cr, width - 30, height / 2);
   cairo_stroke (cr);
 
+  set_rgba (cr, rp -> base.foreground_color, 1.0);
+
   x = 5.0; y = 5.0;
-  draw_tpms_sub_panel (cr, rp, x, y, 0, true, false);
-  x = width / 2.0 + 5.0;
-  set_rgba (cr, rp -> base.foreground_color, 1.0);
-  draw_tpms_sub_panel (cr, rp, x, y, 1, true, true);
-  x = 5.0; y = height / 2.0 + 5.0;
-  set_rgba (cr, rp -> base.foreground_color, 1.0);
-  draw_tpms_sub_panel (cr, rp, x, y, 2, false, false);
-  x = width / 2.0 + 5.0;
-  set_rgba (cr, rp -> base.foreground_color, 1.0);
-  draw_tpms_sub_panel (cr, rp, x, y, 3, false, true);
-  set_rgba (cr, rp -> base.foreground_color, 1.0);
+  draw_tpms_sub_panel(cr, rp, x, y,
+                      HALTECH_TPMS_PRESSURE_FRONT_LEFT_REGISTER,
+                      HALTECH_TPMS_TEMPERATURE_FRONT_LEFT_REGISTER,
+                      HALTECH_TPMS_BATTERY_VOLTAGE_FRONT_LEFT_REGISTER,
+                      0,
+                      true, false);
+
+
+  x = width / 2.0 + 5.0; y = 5.0;
+  draw_tpms_sub_panel(cr, rp, x, y,
+                      HALTECH_TPMS_PRESSURE_FRONT_RIGHT_REGISTER,
+                      HALTECH_TPMS_TEMPERATURE_FRONT_RIGHT_REGISTER,
+                      HALTECH_TPMS_BATTERY_VOLTAGE_FRONT_RIGHT_REGISTER,
+                      1,
+                      true, true); 
+ 
+
+   x = 5.0; y = height / 2.0 + 5.0;
+   draw_tpms_sub_panel(cr, rp, x, y,
+                      HALTECH_TPMS_PRESSURE_REAR_LEFT_REGISTER,
+                      HALTECH_TPMS_TEMPERATURE_REAR_LEFT_REGISTER,
+                      HALTECH_TPMS_BATTERY_VOLTAGE_REAR_LEFT_REGISTER,
+                      2,
+                      false, false);
+  
+   x = width / 2.0 + 5.0; y = height / 2.0 + 5.0;
+   draw_tpms_sub_panel(cr, rp, x, y,
+                      HALTECH_TPMS_PRESSURE_REAR_RIGHT_REGISTER,
+                      HALTECH_TPMS_TEMPERATURE_REAR_RIGHT_REGISTER,
+                      HALTECH_TPMS_BATTERY_VOLTAGE_REAR_RIGHT_REGISTER,
+                      3,
+                      false, true);
+  
   cairo_stroke (cr);
 }
 
-
-static void set_value (Panel* g, double value, int sensor_offset, int can_id) {
-  (void) can_id;
-  TPMSPanel* rp = (TPMSPanel*) g;
-  switch (sensor_offset % 4) {
-  case 0:
-    rp -> multiplexor = (int) value;
-    rp -> multiplexor %= 4;
-    break;
-  case 1: rp -> pressure[rp -> multiplexor] = convert_units (value, rp -> base.pressure_units); break;
-  case 2: rp -> temperature[rp -> multiplexor] = convert_units (value, rp -> base.temperature_units); break;
-  case 3: rp -> voltage[rp -> multiplexor] = value; break;
-  case 4: rp -> sign[rp -> multiplexor] = value; break;
-  }
-}
 
 void print_tpms_panel(FILE *fp, const Panel *g) {
     TPMSPanel* tp = (TPMSPanel*) g;
@@ -162,7 +202,6 @@ void print_tpms_panel(FILE *fp, const Panel *g) {
 
 static const struct PanelVTable linear_vtable = {
   .draw = draw_tpms_panel,
-  .set_value = (void (*) (Panel*, double, int, int)) set_value,
   .print = (void (*) (FILE* fp, const Panel*)) print_tpms_panel,
 };
 

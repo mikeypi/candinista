@@ -89,6 +89,23 @@ read_double_sequence (yaml_document_t *doc, yaml_node_t *seq,
     return 1;
 }
 
+
+/* Read a YAML_SEQUENCE_NODE of scalars into a freshly-malloc'd double array. */
+static int
+read_unsigned_sequence (yaml_document_t *doc, yaml_node_t *seq,
+                        unsigned int *out, unsigned *count)
+{
+    yaml_node_item_t *item;
+    for (item = seq -> data.sequence.items.start;
+         item < seq -> data.sequence.items.top;
+         item++)
+    {
+        yaml_node_t *v = yaml_document_get_node(doc, *item);
+        (out)[(*count)++] = atoi(node_str(doc, v));
+    }
+    return 1;
+}
+
 /* ------------------------------------------------------------------ */
 /* Enum helpers (unchanged logic, just moved here)                     */
 /* ------------------------------------------------------------------ */
@@ -122,7 +139,7 @@ enum_from_type_str (const char *temp)
 /* ------------------------------------------------------------------ */
 
 static int
-parse_sensor (yaml_document_t *doc, yaml_node_t *map, SensorParameters *st)
+parse_sensor (yaml_document_t *doc, yaml_node_t *map, Sensor *st)
 {
     memset(st, 0, sizeof *st);
     st -> scale  = NAN;
@@ -140,16 +157,20 @@ parse_sensor (yaml_document_t *doc, yaml_node_t *map, SensorParameters *st)
         const char  *k  = node_str(doc, kn);
         const char  *v  = node_str(doc, vn);   /* empty for sequences */
 
-        if      (0 == strcmp(k, "name"))            { strncpy(st -> name, v, 63); st -> name[63] = '\0'; }
+        if (0 == strcmp(k, "name")) { st -> name  = strdup (v); }
         else if (0 == strcmp(k, "can_data_offset")) { st -> can_data_offset = atoi(v); }
-        else if (0 == strcmp(k, "can_data_width"))  { st -> can_data_width  = atoi(v); }
-        else if (0 == strcmp(k, "column_index"))    { st -> column_index    = atoi(v); }
-        else if (0 == strcmp(k, "row_index"))       { st -> row_index       = atoi(v); }
-        else if (0 == strcmp(k, "can_id"))          { st -> can_id          = strtol(v, NULL, 16); }
-        else if (0 == strcmp(k, "scale"))           { st -> scale           = atof(v); }
-        else if (0 == strcmp(k, "offset"))          { st -> offset          = atof(v); }
-        else if (0 == strcmp(k, "id"))              { st -> id              = atoi(v); }
-        else if (0 == strcmp(k, "register"))        { st -> data_register_id = atoi(v); }
+        else if (0 == strcmp(k, "can_data_width")) { st -> can_data_width = atoi(v); }
+        else if (0 == strcmp(k, "can_id")) { st -> can_id = strtol(v, NULL, 16); }
+        else if (0 == strcmp(k, "scale")) { st -> scale = atof(v); }
+        else if (0 == strcmp(k, "offset")) { st -> offset = atof(v); }
+        else if (0 == strcmp(k, "register")) { st -> data_register_id = atoi(v); }
+        else if (0 == strcmp(k, "little_endian")) { st -> little_endian = true; }
+        else if (0 == strcmp(k, "signed")) { st -> is_signed = true; }
+        
+        else if (0 == strcmp(k, "multiplexed")) { st -> multiplexed = true; }
+        else if (0 == strcmp(k, "multiplexer_value")) { st -> multiplexer_value = atoi(v); }
+        else if (0 == strcmp(k, "multiplexer_offset")) { st -> multiplexer_offset = atoi(v); }
+
         else if (0 == strcmp(k, "x_values")) {
             read_double_sequence(doc, vn, &st -> x_values, &st -> n_values);
         }
@@ -161,6 +182,10 @@ parse_sensor (yaml_document_t *doc, yaml_node_t *map, SensorParameters *st)
             fprintf(stderr, "unknown sensor key '%s' — ignored\n", k);
         }
     }
+
+    st -> scale = isnan (st -> scale) ? 1 : st -> scale;
+    st -> offset = isnan (st -> offset) ? 0 : st -> offset;
+
     return 1;
 }
 
@@ -208,11 +233,15 @@ parse_panel (yaml_document_t *doc, yaml_node_t *map, Panel *gt)
         else if (0 == strcmp(k, "background_color"))  { gt -> background_color = strtol(v, NULL, 16); }
         else if (0 == strcmp(k, "low_warn_color"))    { gt -> low_warn_color   = strtol(v, NULL, 16); }
         else if (0 == strcmp(k, "high_warn_color"))   { gt -> high_warn_color  = strtol(v, NULL, 16); }
-        else if (0 == strcmp(k, "id"))                { gt -> id               = atoi(v); }
         else if (0 == strcmp(k, "output_format"))     { strncpy(gt -> output_format, v, 63); gt -> output_format[63] = '\0'; }
         else if (0 == strcmp(k, "units"))             { gt -> units            = enum_from_unit_str(v); }
         else if (0 == strcmp(k, "pressure_units"))    { gt -> pressure_units   = enum_from_unit_str(v); }
         else if (0 == strcmp(k, "temperature_units")) { gt -> temperature_units= enum_from_unit_str(v); }
+        else if (0 == strcmp(k, "registers")) {
+            read_unsigned_sequence(doc, vn, gt -> data_register_ids,
+                                 &gt -> data_register_id_count);
+        }
+
         else {
             fprintf(stderr, "unknown panel key '%s' — ignored\n", k);
         }
@@ -271,17 +300,17 @@ configuration_load_yaml (const char *path)
              item++)
         {
             yaml_node_t    *entry = yaml_document_get_node(&document, *item);
-            SensorParameters st;
+            Sensor st = {0};
 
             if (!parse_sensor(&document, entry, &st)) continue;
             if (!st.name[0] || st.can_id == 0)        continue;
 
             interpolation_array_sort(st.x_values, st.y_values, st.n_values);
-            Sensor *s = sensor_create(&st);
 
             d -> sensors = realloc(d -> sensors,
                                  sizeof(*d -> sensors) * (d -> sensor_count + 1));
-            d -> sensors[d -> sensor_count++] = *s;
+
+            d -> sensors[d -> sensor_count++] = st;
         }
     }
 
@@ -348,101 +377,44 @@ comp_sensors (const void *elem1, const void *elem2)
     const Sensor *s1 = (const Sensor *)elem1;
     const Sensor *s2 = (const Sensor *)elem2;
 
-    if (s1 -> row_index       != s2 -> row_index)        return s1 -> row_index       > s2 -> row_index       ? 1 : -1;
-    if (s1 -> column_index    != s2 -> column_index)     return s1 -> column_index    > s2 -> column_index    ? 1 : -1;
     if (s1 -> can_id          != s2 -> can_id)           return s1 -> can_id          > s2 -> can_id          ? 1 : -1;
     if (s1 -> can_data_offset != s2 -> can_data_offset)  return s1 -> can_data_offset > s2 -> can_data_offset ? 1 : -1;
-    if (s1 -> id              != s2 -> id)               return s1 -> id              > s2 -> id              ? 1 : -1;
     return 0;
-}
-
-panel_group *
-linked_panel_group (const int i, const int j, Configuration *cfg)
-{
-    panel_group *pg = cfg -> panel_groups;
-    while (pg < cfg -> panel_groups + cfg -> panel_group_count) {
-        if (i == panel_get_row_index(*pg -> first) &&
-            j == panel_get_column_index(*pg -> first))
-            return pg;
-        pg++;
-    }
-    return NULL;
 }
 
 void
 cfg_build_tables (Configuration *cfg)
 {
     qsort(cfg -> panels, cfg -> panel_count, sizeof(Panel *), comp_panels);
-    cfg -> panel_groups      = calloc(cfg -> panel_count, sizeof(panel_group));
-    cfg -> panel_group_count = 0;
 
     Panel **p = cfg -> panels;
     while (p < cfg -> panels + cfg -> panel_count) {
-        int i = panel_get_row_index(*p);
-        int j = panel_get_column_index(*p);
+	Panel **q = p;
 
-        cfg -> panel_groups[cfg -> panel_group_count].first   =
-        cfg -> panel_groups[cfg -> panel_group_count].last    =
-        cfg -> panel_groups[cfg -> panel_group_count].current = p;
+	while (q < cfg -> panels + cfg -> panel_count) {
+            (*q) -> visible = 0;
 
-        p++;
+          if ((q - p) == 0) {
+                (*q) -> visible = 1;
+          }
 
-        while (p < cfg -> panels + cfg -> panel_count) {
-            if (i == panel_get_row_index(*p) &&
-                j == panel_get_column_index(*p)) {
-                cfg -> panel_groups[cfg -> panel_group_count].last++;
-                p++;
-            } else {
-                p--;
+            if (((*p) -> row_index != (*q) -> row_index)
+                || ((*p) -> column_index != (*q) -> column_index)) {
                 break;
             }
+     
+            q++;
         }
-        p++;
-        cfg -> panel_group_count++;
+        
+        p = q;
     }
 
     qsort(cfg -> sensors, cfg -> sensor_count, sizeof(Sensor), comp_sensors);
-    cfg -> sensor_groups      = calloc(cfg -> sensor_count, sizeof(sensor_group));
-    cfg -> sensor_group_count = 0;
-
-    Sensor *s = cfg -> sensors;
-    while (s < cfg -> sensors + cfg -> sensor_count) {
-        int i = sensor_get_row_index(s);
-        int j = sensor_get_column_index(s);
-
-        cfg -> sensor_groups[cfg -> sensor_group_count].can_id = s -> can_id;
-        cfg -> sensor_groups[cfg -> sensor_group_count].linked_panel_group =
-            linked_panel_group(i, j, cfg);
-
-        if (!cfg -> sensor_groups[cfg -> sensor_group_count].linked_panel_group) {
-            fprintf(stderr, "unable to find linked panel group for sensor %s\n", s -> name);
-        }
-        
-        cfg -> sensor_groups[cfg -> sensor_group_count].first =
-        cfg -> sensor_groups[cfg -> sensor_group_count].last  = s;
-
-        s++;
-        while (s < cfg -> sensors + cfg -> sensor_count) {
-            if (sensor_get_row_index(s)    == i &&
-                sensor_get_column_index(s) == j &&
-                s -> can_id == cfg -> sensor_groups[cfg -> sensor_group_count].can_id) {
-                cfg -> sensor_groups[cfg -> sensor_group_count].last++;
-                s++;
-            } else {
-                s--;
-                break;
-            }
-        }
-        s++;
-        cfg -> sensor_group_count++;
-    }
 }
 
 void
 cfg_free (Configuration *d)
 {
-    for (int i = 0; i < d -> panel_count; i++)
-        panel_destroy(d -> panels[i]);
     free(d -> panels);
     free(d -> sensors);
 }

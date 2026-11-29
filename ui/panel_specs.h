@@ -17,8 +17,6 @@ typedef struct
 
 typedef struct {
     Panel base;
-    double value;
-  
     double radius;
     double start_angle;
     double end_angle;
@@ -41,8 +39,6 @@ typedef struct
 /* concrete type */
 typedef struct {
     Panel base;
-    double value;
-
     double bargraph_origin_x;
     double bargraph_origin_y;
     double bargraph_width;
@@ -54,7 +50,6 @@ typedef struct {
 /* concrete type */
 typedef struct {
     Panel base;
-    double value;
 } TextPanel;
 
 /* concrete type */
@@ -65,36 +60,11 @@ typedef struct {
 /* concrete type */
 typedef struct {
     Panel base;
-
-    double lattitude;
-    double longitude;
-    double speed;
-    double altitude;
-    double heading_motion;
-    double vehicle_motion;
-    double x_acceleration;
-    double y_acceleration;
-    double z_acceleration;
-    int sat_count;
-    int gps_status;
-    int utc_year;
-    int utc_month;
-    int utc_day;
-    int utc_hour;
-    int utc_minute;
-    int utc_second;
 } GPSPanel;
 
 /* concrete type */
 typedef struct {
     Panel base;
-    double value;
-
-    int multiplexor;
-    double pressure[4];
-    double temperature[4];
-    double voltage[4];
-    int sign[4];
 } TPMSPanel;
 
 #endif
