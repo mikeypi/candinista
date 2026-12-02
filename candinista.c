@@ -57,21 +57,14 @@
 #include "panel.h"
 #include "yaml-loader.h"
 #include "yaml-printer.h"
-#include "gtk-glue.h"
 #include "datalogging.h"
 
 Configuration *cfg;
 
 Sensor *get_first_sensor_for_can_id(uint32_t can_id) {
-    Sensor *s;
-    for (s = cfg -> sensors; s < cfg -> sensors + cfg -> sensor_count; s++) {
-        if (s -> can_id == can_id) {
-            return (s);
-        }
-    }
-
-    return (NULL);
+  return g_hash_table_lookup(cfg -> sensor_hash_table, GINT_TO_POINTER(can_id));
 }
+
 /*
  * Called when there is can data ready to be read. Read it from the frame, interpolate and convert if required
  * and update the corresponding display widgets.
@@ -190,7 +183,6 @@ process_can_frame (struct can_frame* frame)
 
     return TRUE;
 }
-
 
 static int open_can_socket(void)
 {
