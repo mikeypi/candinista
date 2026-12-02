@@ -9,11 +9,8 @@
 #include <assert.h>
 
 #include "units.h"
-#include "sensor.h"
 #include "panel.h"
 #include "cairo-misc.h"
-#include "gtk-glue.h"
-#include "candinista.h"
 #include "panel_specs.h"
 
 void draw_linear_gauge_panel (GtkDrawingArea* area,
@@ -24,19 +21,34 @@ void draw_linear_gauge_panel (GtkDrawingArea* area,
 {
   (void) area;
   LinearPanel* rp = *(LinearPanel**) user_data;
-  char buffer[80];
-  int i;
-
   assert (NULL != rp);
 
-  double d;
-  if (!register_read(rp -> base.data_register_ids[0], &d)) {
+  char buffer[80];
+  int i;
+  double value;
+
+  int foreground_color;
+  int background_color;
+  int register_state;
+  
+  register_state = register_read(rp -> base.data_register_ids[0], &value);
+  value = convert_units(value, rp -> base.units);
+
+  switch (register_state) {
+  case VALID:
+      foreground_color = get_fg_color ((Panel*)rp, value);
+      break;
+
+  case STALE:
+      /* see if this works out */
       return;
+
+  case TIMEOUT:
+      foreground_color = rp -> base.timeout_warn_color;
+      break;
   }
 
-  double value = convert_units(d, rp -> base.units);
-  int foreground_color = get_fg_color ((Panel*)rp, value);
-  int background_color = rp -> base.background_color;
+  background_color = rp -> base.background_color;
   
   set_rgba (cr, background_color, 1.0);
   cairo_paint (cr);

@@ -53,7 +53,6 @@
 #include <sys/time.h>
 
 #include "candinista.h"
-#include "units.h"
 #include "sensor.h"
 #include "panel.h"
 #include "yaml-loader.h"
@@ -63,6 +62,16 @@
 
 Configuration *cfg;
 
+Sensor *get_first_sensor_for_can_id(uint32_t can_id) {
+    Sensor *s;
+    for (s = cfg -> sensors; s < cfg -> sensors + cfg -> sensor_count; s++) {
+        if (s -> can_id == can_id) {
+            return (s);
+        }
+    }
+
+    return (NULL);
+}
 /*
  * Called when there is can data ready to be read. Read it from the frame, interpolate and convert if required
  * and update the corresponding display widgets.
@@ -82,7 +91,7 @@ process_can_frame (struct can_frame* frame)
      */
 
     if (frame -> can_id & (CAN_RTR_FLAG | CAN_ERR_FLAG)) {
-        FALSE;
+        return (FALSE);
     }
 
     uint32_t can_id;
@@ -95,15 +104,15 @@ process_can_frame (struct can_frame* frame)
         can_id = frame -> can_id & CAN_SFF_MASK;
     }
 
-    for (int i = 0; i < cfg -> sensor_count; i++) {
+    Sensor *s;
 
-        Sensor *s = s = &cfg -> sensors[i];
+    if (NULL == (s = get_first_sensor_for_can_id (can_id))) {
+        return (FALSE);
+    }
+    
+    while ((s < cfg -> sensors + cfg -> sensor_count)) {
 
-        if (s >= cfg -> sensors + cfg -> sensor_count) {
-            s = cfg -> sensors;
-        }
-
-        if (((unsigned int) s -> can_id  & CAN_SFF_MASK) != (can_id & CAN_SFF_MASK)) {
+        if (s -> can_id != can_id) {
             s++;
             continue;
         }
@@ -112,10 +121,12 @@ process_can_frame (struct can_frame* frame)
             int m = s -> multiplexer_offset;
             
             if (m < 0 || m >= frame -> len) {
+                s++;
                 continue;
             }
 
             if (frame -> data[m] != s -> multiplexer_value) {
+                s++;
                 continue;
             }
         }
@@ -145,7 +156,7 @@ process_can_frame (struct can_frame* frame)
             }
         }
 
-       /* Convert to signed or unsigned engineering value. */
+        /* Convert to signed or unsigned engineering value. */
 
         double value = (double) x;
 
@@ -165,13 +176,11 @@ process_can_frame (struct can_frame* frame)
                                         sensor_get_n_values (s));
         }
 
-        double scale = sensor_get_scale (s);
-        if (0 != scale) {
-            value *= scale;
-        }
-
+        value *= sensor_get_scale (s);
         value += sensor_get_offset (s);
-        register_write (s -> data_register_id, value);
+
+        register_write(s -> data_register_id, value);
+
         s++;
     }
 
@@ -244,7 +253,7 @@ static gpointer can_thread(gpointer user_data)
     if (s != -1) {
         while (1) {
 
-            int ret = poll(fds, 2, 2000);
+            int ret = poll(fds, 2, -1);
               
             if (ret < 0) {
                 if (errno == EINTR) {
@@ -320,65 +329,63 @@ activate_next_panel (Panel** p)
     return (q);
 }
 
+
+typedef struct {
+    GtkDrawingArea* drawing_area;
+    Panel** caller_panel;
+} PanelContext;
+
 /*
  * clicking a panel is supposed to cycle through all of the panels that have the same x, and
  * y but different z coordinates.
  */
 static void
-on_pressed(GtkGestureClick* gesture,
-           int              n_press,
-           double           x,
-           double           y,
-           gpointer         caller_data)
+on_pressed (GtkGestureClick* gesture,
+            int n_press,
+            double x,
+            double y,
+            gpointer caller_data)
 {
     (void) gesture;
     (void) n_press;
     (void) x;
     (void) y;
-  
-    typedef struct {
-        GtkDrawingArea* drawing_area;
-        Panel** caller_panel;
-        int timeout_id;
-    } caller_data_struct;
 
-    caller_data_struct* ctx = (caller_data_struct*) caller_data;
-    Panel** p = ctx -> caller_panel;
+    PanelContext* ctx = caller_data;
 
-    p = activate_next_panel (p);
-    
+    Panel** p = activate_next_panel (
+        ctx -> caller_panel);
+
     if (NULL != p) {
         ctx -> caller_panel = p;
 
-        gtk_drawing_area_set_draw_func(ctx -> drawing_area, (*p) -> vtable -> draw, p, NULL);
+        gtk_drawing_area_set_draw_func (
+            ctx -> drawing_area,
+            (*p) -> vtable -> draw,
+            p,
+            NULL);
 
-        gtk_widget_queue_draw(GTK_WIDGET(ctx -> drawing_area));
-        
-        int timeout = panel_get_timeout ((*p));
-        g_source_remove (ctx -> timeout_id);
-        ctx -> timeout_id =
-            g_timeout_add((0 == timeout) ? DEFAULT_TIMEOUT : timeout,
-                          gtk_update_panel_value, ctx);
+        gtk_widget_queue_draw (
+            GTK_WIDGET (ctx -> drawing_area));
     }
 }
 
 
-static void
-on_drawing_area_destroy (GtkWidget *widget, gpointer user_data)
-{
-    (void) widget;
+static gboolean tick_callback(GtkWidget *widget, GdkFrameClock *frame_clock,
+                              gpointer user_data) {
+    (void) frame_clock;
+    (void)user_data;
   
-    struct {
-        GtkDrawingArea* drawing_area;
-        Panel* cg;
-        int timeout_id;
-    }* ctx = user_data;
+    for (GtkWidget* child = gtk_widget_get_first_child (widget);
+         NULL != child;
+         child = gtk_widget_get_next_sibling (child)) {
 
-    if (0 != ctx -> timeout_id) {
-        g_source_remove (ctx -> timeout_id);
+        if (GTK_IS_DRAWING_AREA (child)) {
+            gtk_widget_queue_draw (child);
+        }
     }
 
-    g_free (ctx);
+    return G_SOURCE_CONTINUE;
 }
 
 
@@ -388,75 +395,94 @@ on_drawing_area_destroy (GtkWidget *widget, gpointer user_data)
  */
 static void
 activate (GtkApplication* app,
-          gpointer        user_data) {
-
+          gpointer user_data)
+{
     (void) user_data;
-    GtkWidget* window;
 
-    window = gtk_window_new ();
+    GtkWidget* window = gtk_window_new ();
+
     g_return_if_fail (GTK_IS_WIDGET (window));
 
-    gtk_window_set_default_size(GTK_WINDOW(window), 1024, 600);
+    gtk_window_set_default_size (GTK_WINDOW (window),
+                                 1024, 600);
+
     gtk_window_set_application (GTK_WINDOW (window), app);
 
     if (0 == remote_display) {
-        gtk_window_fullscreen (GTK_WINDOW(window));
+        gtk_window_fullscreen (GTK_WINDOW (window));
     }
 
-    GtkGrid *grid = GTK_GRID(gtk_grid_new());
-    g_return_if_fail (GTK_IS_WIDGET (grid));
+    GtkGrid* grid = GTK_GRID (gtk_grid_new ());
 
-    gtk_window_set_child (GTK_WINDOW (window), GTK_WIDGET(grid));
+    gtk_window_set_child (GTK_WINDOW (window),
+                          GTK_WIDGET (grid));
+
     gtk_grid_set_column_homogeneous (grid, TRUE);
 
     Panel** p = cfg -> panels;
 
     while (p < cfg -> panels + cfg -> panel_count) {
+
         if (0 == (*p) -> visible) {
             p++;
             continue;
         }
-        
-        GtkDrawingArea* drawing_area = GTK_DRAWING_AREA(gtk_drawing_area_new());
-        gtk_widget_set_hexpand (GTK_WIDGET(drawing_area), TRUE);
-        gtk_widget_set_vexpand (GTK_WIDGET(drawing_area), TRUE);
 
-        assert (NULL != p);
-	
-        struct {
-            GtkDrawingArea* drawing_area;
-            Panel** cg;
-            int timeout_id;
-        }* ctx = g_new0 (typeof (*ctx), 1);
+        GtkDrawingArea* drawing_area =
+            GTK_DRAWING_AREA (gtk_drawing_area_new ());
 
-        guint timeout = panel_get_timeout (*p);
+        gtk_widget_set_hexpand (
+            GTK_WIDGET (drawing_area), TRUE);
+
+        gtk_widget_set_vexpand (
+            GTK_WIDGET (drawing_area), TRUE);
+
+        PanelContext* ctx = g_new0 (PanelContext, 1);
 
         ctx -> drawing_area = drawing_area;
-        ctx -> cg = p;
-        ctx -> timeout_id = g_timeout_add_full (G_PRIORITY_DEFAULT,
-                                                (timeout == 0) ? 600 : timeout,
-                                                gtk_update_panel_value,
-                                                ctx,
-                                                NULL);
+        ctx -> caller_panel = p;
 
-        g_signal_connect (drawing_area, "destroy",
-                          G_CALLBACK (on_drawing_area_destroy), ctx);
+        g_object_set_data_full (
+            G_OBJECT (drawing_area),
+            "panel-context",
+            ctx,
+            g_free);
 
-        gtk_drawing_area_set_draw_func (drawing_area, (*p) -> vtable -> draw, p, NULL);
-      
-        GtkGesture* click = gtk_gesture_click_new();
-        g_signal_connect (click, "pressed",
-                          G_CALLBACK (on_pressed), ctx);
+        gtk_drawing_area_set_draw_func (
+            drawing_area,
+            (*p) -> vtable -> draw,
+            p,
+            NULL);
 
-        gtk_widget_add_controller (GTK_WIDGET (drawing_area), GTK_EVENT_CONTROLLER (click));
-        gtk_grid_attach(grid, GTK_WIDGET(drawing_area), (*p) -> column_index,
-                        (*p) -> row_index, 1, 1);
+        GtkGesture* click = gtk_gesture_click_new ();
+
+        g_signal_connect (
+            click, "pressed",
+            G_CALLBACK (on_pressed), ctx);
+
+        gtk_widget_add_controller (
+            GTK_WIDGET (drawing_area),
+            GTK_EVENT_CONTROLLER (click));
+
+        gtk_grid_attach (
+            grid,
+            GTK_WIDGET (drawing_area),
+            (*p) -> column_index,
+            (*p) -> row_index,
+            1, 1);
 
         p++;
     }
 
-    gtk_window_present(GTK_WINDOW(window));
+    gtk_widget_add_tick_callback (
+        GTK_WIDGET (grid),
+        tick_callback,
+        NULL,
+        NULL);
+
+    gtk_window_present (GTK_WINDOW (window));
 }
+
 
 int
 main (int argc, char** argv) {

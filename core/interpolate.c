@@ -28,30 +28,8 @@
  */
 
 #include <linux/can.h>
-#include <stdio.h>
-#include <stdlib.h>
-
+#include <math.h>
 #include "candinista.h"
-
-static int
-comp1 (const void* elem1, const void* elem2) 
-{
-    double f = *((double*) elem1);
-    double s = *((double*) elem2);
-    if (f > s) return  1;
-    if (f < s) return -1;
-    return 0;
-}
-
-static int
-comp2 (const void* elem1, const void* elem2) 
-{
-    double f = *((double*) elem1);
-    double s = *((double*) elem2);
-    if (f < s) return  1;
-    if (f > s) return -1;
-    return 0;
-}
 
 /*
  * In general, sensor specification provide reading/value pairs so that the values are in
@@ -61,20 +39,25 @@ comp2 (const void* elem1, const void* elem2)
 void
 interpolation_array_sort (double* x_values, double* y_values, int number_of_interpolation_points) {
 
-  if (1 > number_of_interpolation_points) {
+  if (number_of_interpolation_points < 2) {
     return;
   }
 
   if (x_values[0] < x_values [1]) {
     return;
   }
-  
-  qsort (x_values, number_of_interpolation_points, sizeof(double), comp1);
 
-  if (y_values[0] < y_values [1]) {
-    qsort (y_values, number_of_interpolation_points, sizeof(double), comp2);
-  } else {
-    qsort (y_values, number_of_interpolation_points, sizeof(double), comp1);
+  int i = 0;
+  int j = number_of_interpolation_points - 1;
+
+  while (i < j) {
+    double Temp = x_values[i];
+    x_values[i] = x_values[j];
+    x_values[j] = Temp;
+
+    Temp = y_values[i];
+    y_values[i++] = y_values[j];
+    y_values[j--] = Temp;
   }
 }
 
@@ -89,52 +72,30 @@ interpolation_array_sort (double* x_values, double* y_values, int number_of_inte
  */
  
 double
-linear_interpolate (double knownx, double* x_values, double* y_values, int number_of_interpolation_points)
+linear_interpolate(double knownx,
+                   const double* x_values,
+                   const double* y_values,
+                   int n)
 {
-  int i = 0;
-  double mu;
-  double y1;
-  double y2;
-  double result;
+    if (n < 2 || isnan(knownx))
+        return NAN;
 
-  if (knownx <= x_values[0]) {
-    return (y_values[0]);
-  }
-  
-  if (knownx >= x_values[number_of_interpolation_points - 1]) {
-    return (y_values[number_of_interpolation_points - 1]);
-  }
+    if (knownx <= x_values[0])
+        return y_values[0];
 
-  while (i < number_of_interpolation_points) { 
-    if (knownx == x_values[i]) {
-      return (y_values[i]);
+    if (knownx >= x_values[n - 1])
+        return y_values[n - 1];
+
+    for (int i = 0; i < n - 1; i++) {
+        if (knownx <= x_values[i + 1]) {
+            double mu =
+                (knownx - x_values[i]) /
+                (x_values[i + 1] - x_values[i]);
+
+            return y_values[i] * (1.0 - mu) +
+                   y_values[i + 1] * mu;
+        }
     }
 
-    if (knownx < x_values[i]) {
-      ++i;
-      continue;
-    }
-
-    if (knownx < x_values[i + 1]) {
-      break;
-    }
-
-    ++i;
-  }
-
-  mu = (knownx - x_values[i]) / (x_values[i + 1] - x_values[i]);
-  y1 = y_values[i];
-  y2 = y_values[i + 1];
-  result = y1 * (1 - mu) + y2 * mu;
-
-#ifdef DEBUG_INTERPOLATE
-  fprintf (stderr, "mu = %f y1 = %f y = %f, return = %f knownx = %f\n",
-	   mu,
-	   sensor->x_values[i],
-	   sensor->x_values[i+1],
-	   result,
-	   knownx);
-#endif
-
-  return (result);
+    return NAN;
 }

@@ -7,17 +7,20 @@
 #define RZERO 0
 #define RLAST 128
 
+typedef enum {VALID, STALE, TIMEOUT} register_state;
+
 typedef struct {
     double value;
     gint64 last_update;
     bool valid;
+    gint64 timeout;
 } data_register;
 
 extern data_register data_register_file[RLAST - RZERO];
 
 extern void register_write (unsigned int id, double value);
-extern bool register_read (unsigned int id, double *result);
-extern void registers_invalidate_all (void);
+extern register_state register_read (unsigned int id, double *result);
+extern void register_set_timeout (unsigned int id, gint64 timeout);
 
 #endif
 

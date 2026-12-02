@@ -35,8 +35,12 @@
 extern int data_logging;
 
 /* interpolation stuff */
-extern void interpolation_array_sort (double* x_values, double* y_values, int number_of_interpolation_points);
-extern double linear_interpolate (double knownx, double* x_values, double* y_values, int number_of_interpolation_points);
+extern void interpolation_array_sort(double *x_values, double *y_values,
+                                     int number_of_interpolation_points);
+
+extern double linear_interpolate(double knownx, const double *x_values,
+                                 const double* y_values, int number_of_interpolation_points);
+
 /* Initialization stuff */
 
 #define LOG_FILE_DIRECTORY_NAME "datalogs"
@@ -51,4 +55,5 @@ extern char* config_file_name;
 extern int remote_display;
 
 extern void get_environment_variables ();
+
 #endif

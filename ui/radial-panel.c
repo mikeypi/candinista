@@ -6,11 +6,8 @@
 #include <assert.h>
 
 #include "units.h"
-#include "sensor.h"
 #include "panel.h"
 #include "cairo-misc.h"
-#include "gtk-glue.h"
-#include "candinista.h"
 #include "panel_specs.h"
 
 #define XOFFSET 0
@@ -26,26 +23,37 @@ draw_radial_gauge_panel (GtkDrawingArea* area,
 {
   (void) area;
   RadialPanel* rp = *(RadialPanel**) user_data;
-  
+  assert (NULL != rp);  
+
   char buffer[80];
-  
-  assert (NULL != rp);
 
-  double d;
-  if (!register_read(rp -> base.data_register_ids[0], &d)) {
+  double value;
+
+  int foreground_color;
+  int background_color;
+  int register_state;
+
+  register_state = register_read(rp -> base.data_register_ids[0], &value);
+  value = convert_units(value, rp -> base.units);
+
+  switch (register_state) {
+  case VALID:
+      foreground_color = get_fg_color ((Panel*)rp, value);
+      break;
+
+  case STALE:
+      /* see if this works out */
       return;
-  }
 
-  double value = convert_units(d, rp -> base.units);
-  int foreground_color = get_fg_color ((Panel*)rp, value);
-  int background_color = rp -> base.background_color;
+  case TIMEOUT:
+      foreground_color = rp -> base.timeout_warn_color;
+      break;
+ }
 
-  /*
-   * Draw background, arc and segments
-   */
-
+  background_color = rp -> base.background_color;
   set_rgba (cr, background_color, 1.0);
   cairo_paint (cr);
+  set_rgba (cr, foreground_color, 1.0);
 
   if (0 != rp -> base.border) {
     cairo_set_line_width (cr, 1.0);
@@ -98,8 +106,8 @@ draw_radial_gauge_panel (GtkDrawingArea* area,
     t = CLAMP ((rp -> base.high_warn - rp -> base.min) / (rp -> base.max - rp -> base.min), 0.0, 1.0);
     double range_end = rp -> start_angle + t * (rp -> end_angle - rp -> start_angle);
 
-    double x1 = width / 2 + (rp -> radius + ID) * cos (range_end);
-    double y1 = height / 2 + (rp -> radius + ID) * sin (range_end);
+    double x1 = (double) width / 2 + (rp -> radius + ID) * cos (range_end);
+    double y1 = (double) height / 2 + (rp -> radius + ID) * sin (range_end);
     
     set_rgba (cr, foreground_color, 1.0);
     

@@ -38,7 +38,6 @@ struct PanelVTable {
 
 typedef struct Panel {
     const struct PanelVTable *vtable;  
-    char name[80];
     panel_type type;
     int row_index;
     int column_index;
@@ -62,8 +61,8 @@ typedef struct Panel {
     int background_color;
     int high_warn_color;
     int low_warn_color;
+    int timeout_warn_color;
 
-    int timeout;
     bool visible;
     char output_format[80];
 
@@ -84,7 +83,6 @@ void panel_init_base (Panel* p, Panel* lg);
 static inline int panel_get_column_index (const Panel* g)       { return (g -> column_index); }
 static inline int panel_get_row_index (const Panel* g)          { return (g -> row_index); }
 static inline int panel_get_layer_index (const Panel* g)        { return (g -> layer_index); }
-static inline int panel_get_timeout (const Panel* g)            { return (g -> timeout); }
 static inline panel_type panel_get_type (const Panel *g)        { return (g -> type); }
 static inline void panel_destroy (Panel* g)                     { free (g); }
 

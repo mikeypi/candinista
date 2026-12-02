@@ -177,3 +177,13 @@ rounded_rectangle (cairo_t* cr,
 
   cairo_close_path(cr);
 }
+
+void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
+}
+
+void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {}
+
+
+void draw_panel_value(cairo_t *cr, const Panel *p, double value, double x,
+                      double y) {
+}

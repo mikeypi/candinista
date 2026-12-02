@@ -5,15 +5,13 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
-#include <math.h>
 #include <time.h>
 #include <sys/sysinfo.h>
+#include <assert.h>
 
 #include "units.h"
-#include "sensor.h"
 #include "panel.h"
 #include "cairo-misc.h"
-#include "candinista.h"
 #include "panel_specs.h"
 
 void draw_info_panel (GtkDrawingArea* area,
@@ -23,27 +21,37 @@ void draw_info_panel (GtkDrawingArea* area,
 				gpointer user_data)
 {
   (void) area;
+  (void) width;
+  (void) height;
   InfoPanel* rp = *(InfoPanel**) user_data;
+  assert (NULL != rp);
+
   char buffer[80];
+  double value;
 
-  if (NULL == rp) {
-    return;
+  int foreground_color;
+  int background_color;
+  int register_state;
+  
+  register_state = register_read(rp -> base.data_register_ids[0], &value);
+  value = convert_units(value, rp -> base.units);
+
+  switch (register_state) {
+  case VALID:
+      foreground_color = get_fg_color ((Panel*)rp, value);
+      break;
+
+  case STALE:
+      /* see if this works out */
+      return;
+
+  case TIMEOUT:
+      foreground_color = rp -> base.timeout_warn_color;
+      break;
   }
 
-  int foreground_color = rp -> base.foreground_color;
-  int background_color = rp -> base.background_color;
-  
+  background_color = rp -> base.background_color;
   set_rgba (cr, background_color, 1.0);
-  cairo_paint (cr);
-  
-  if (0 != rp -> base.border) {
-    cairo_set_line_width (cr, 1.0);
-    set_rgba (cr, foreground_color, 1.0);    
-    rounded_rectangle (cr, 5.0, 5.0, height - 10, width - 10, 5.0);
-    cairo_stroke (cr);
-  }
-
-  set_rgba (cr, foreground_color, 1.0);
   
   /*
    * Draw labels and current value

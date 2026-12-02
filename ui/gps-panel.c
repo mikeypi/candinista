@@ -6,16 +6,11 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
-#include <math.h>
 #include <assert.h>
 
-#include "units.h"
 #include "registers.h"
-#include "sensor.h"
 #include "panel.h"
 #include "cairo-misc.h"
-#include "gtk-glue.h"
-#include "candinista.h"
 #include "panel_specs.h"
  
 void draw_gps_panel (GtkDrawingArea* area,
@@ -73,85 +68,82 @@ void draw_gps_panel (GtkDrawingArea* area,
 #define ECUMASTERS_UTC_MINUTE_REGISTER 15
 #define ECUMASTERS_UTC_SECOND_REGISTER 16
 
+  int register_state;
+  int foreground_color;
   double d;
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_LATTITUDE_REGISTER], &d)) {
+
+  register_state = register_read(rp -> base.data_register_ids[ECUMASTERS_LATTITUDE_REGISTER], &d);
+  d = convert_units(d, rp -> base.units);
+
+  switch (register_state) {
+  case VALID:
+      foreground_color = get_fg_color ((Panel*)rp, d);
+      break;
+
+  case STALE:
+      /* see if this works out */
       return;
+
+  case TIMEOUT:
+      foreground_color = rp -> base.timeout_warn_color;
+      break;
   }
+
+  set_rgba (cr, foreground_color, 1.0);
+
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
   
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_LONGITUDE_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_LONGITUDE_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_SPEED_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_SPEED_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
   
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_HEADING_MOTION_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_HEADING_MOTION_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
   
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_VEHICLE_MOTION_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_VEHICLE_MOTION_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_ALTITUDE_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_ALTITUDE_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 5);
   yy += delta_y;
 
   struct tm gps;
   
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_YEAR_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_YEAR_REGISTER], &d);
   gps.tm_year = d - 1900;
   
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_MONTH_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_MONTH_REGISTER], &d);
   gps.tm_mon = d - 1;
   
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_DAY_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_DAY_REGISTER], &d);
   gps.tm_mday = d;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_HOUR_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_HOUR_REGISTER], &d);
   gps.tm_hour = d;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_MINUTE_REGISTER], &d)) {
-      return;
-  }
+  register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_MINUTE_REGISTER], &d);
   gps.tm_min = d;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_SECOND_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_UTC_SECOND_REGISTER], &d);
   gps.tm_sec = d;
 
-time_t t = timegm (&gps);
-struct tm *local = localtime (&t);
+  time_t t = timegm (&gps);
+  struct tm *local = localtime (&t);
 
-sprintf (abuf, "%02d-%02d-%04d  %02d:%02d:%02d",
+  sprintf (abuf, "%02d-%02d-%04d  %02d:%02d:%02d",
          local -> tm_mday,
          local -> tm_mon + 1,           /* back to 1-based for display */
          local -> tm_year + 1900,       /* full 4-digit year */
@@ -165,37 +157,27 @@ sprintf (abuf, "%02d-%02d-%04d  %02d:%02d:%02d",
   xx = 210;
   yy = 43;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_X_ACCELERATION_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_X_ACCELERATION_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_Y_ACCELERATION_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_Y_ACCELERATION_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_Z_ACCELERATION_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_Z_ACCELERATION_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_SAT_COUNT_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_SAT_COUNT_REGISTER], &d);
   sprintf (abuf, "%d", (int)d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;
 
-  if (!register_read(rp -> base.data_register_ids[ECUMASTERS_GPS_STATUS_REGISTER], &d)) {
-      return;
-  }  
+  register_read(rp -> base.data_register_ids[ECUMASTERS_GPS_STATUS_REGISTER], &d);
   sprintf (abuf, "%.1f", d);
   show_text_right_justified (cr, xx, yy, abuf, 4);
   yy += delta_y;

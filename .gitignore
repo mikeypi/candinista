@@ -1,0 +1,40 @@
+# Clang cache
+.cache/
+
+# CMake generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+build/
+
+# Compiled objects and libraries
+*.o
+*.a
+*.so
+
+# Executables in repository root
+/candinista
+/microsleep
+
+# Emacs temporary files
+*~
+\#*\#
+.\#*
+
+# macOS files
+.DS_Store
+
+# Debug build directory
+/debug/
+
+# CMake generated Makefile
+/Makefile
+
+# Additional executables
+/decode
+/gensensordata
+
+# Backup files
+*.back
+*.old

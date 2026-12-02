@@ -1,11 +1,9 @@
 #ifndef CAIROMISC_H
 #define CAIROMISC_H
 
-#include <stdio.h>
-#include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
-#include "units.h"
+#include "panel.h"
 
 typedef enum warning_level {NO_WARN, LOW_WARN, HIGH_WARN} warning_level;
 
@@ -43,5 +41,21 @@ extern int show_text_box (cairo_t* cr, int x, int y, char* buffer, int width);
 
 extern void rounded_rectangle(cairo_t*, double, double, double, double, double);
 
-extern void set_rgba (cairo_t* cr, unsigned int color, double alpha);
+extern void set_rgba(cairo_t *cr, unsigned int color, double alpha);
+
+extern void draw_panel_background(cairo_t* cr,
+                           const Panel* p,
+                           int width,
+                           int height);
+
+extern void draw_panel_border(cairo_t* cr,
+                       const Panel* p,
+                       int width,
+                       int height);
+
+extern void draw_panel_value(cairo_t* cr,
+                      const Panel* p,
+                      double value,
+                      double x,
+                      double y);
 #endif

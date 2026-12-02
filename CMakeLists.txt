@@ -31,6 +31,7 @@ add_library(candinsta_shared STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-panel.c
 
     # Core data model & utilities
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/registers.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/sensor.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/units.c

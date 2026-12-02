@@ -22,7 +22,7 @@
 #include <glib.h>
 
 #include "units.h"
-#include "cairo-misc.h"
+#include "registers.h"
 #include "sensor.h"
 #include "panel.h"
 #include "yaml-loader.h"
@@ -141,10 +141,12 @@ enum_from_type_str (const char *temp)
 static int
 parse_sensor (yaml_document_t *doc, yaml_node_t *map, Sensor *st)
 {
+    unsigned int timeout = 0;
+
     memset(st, 0, sizeof *st);
     st -> scale  = NAN;
     st -> offset = NAN;
-
+    
     if (!map || map -> type != YAML_MAPPING_NODE) return 0;
 
     yaml_node_pair_t *pair;
@@ -164,12 +166,12 @@ parse_sensor (yaml_document_t *doc, yaml_node_t *map, Sensor *st)
         else if (0 == strcmp(k, "scale")) { st -> scale = atof(v); }
         else if (0 == strcmp(k, "offset")) { st -> offset = atof(v); }
         else if (0 == strcmp(k, "register")) { st -> data_register_id = atoi(v); }
-        else if (0 == strcmp(k, "little_endian")) { st -> little_endian = true; }
         else if (0 == strcmp(k, "signed")) { st -> is_signed = true; }
-        
-        else if (0 == strcmp(k, "multiplexed")) { st -> multiplexed = true; }
+        else if (0 == strcmp(k, "multiplexed")) { st -> multiplexed = strcmp (v, "true") ? true : false; }
         else if (0 == strcmp(k, "multiplexer_value")) { st -> multiplexer_value = atoi(v); }
         else if (0 == strcmp(k, "multiplexer_offset")) { st -> multiplexer_offset = atoi(v); }
+        else if (0 == strcmp(k, "timeout")) { timeout = atoi(v); }
+        else if (0 == strcmp(k, "little_endian")) { st -> little_endian = strcmp (v, "true") ? true : false; }
 
         else if (0 == strcmp(k, "x_values")) {
             read_double_sequence(doc, vn, &st -> x_values, &st -> n_values);
@@ -183,6 +185,7 @@ parse_sensor (yaml_document_t *doc, yaml_node_t *map, Sensor *st)
         }
     }
 
+    register_set_timeout (st -> data_register_id, timeout);
     st -> scale = isnan (st -> scale) ? 1 : st -> scale;
     st -> offset = isnan (st -> offset) ? 0 : st -> offset;
 
@@ -228,7 +231,6 @@ parse_panel (yaml_document_t *doc, yaml_node_t *map, Panel *gt)
         else if (0 == strcmp(k, "column_index"))      { gt -> column_index     = atoi(v); }
         else if (0 == strcmp(k, "row_index"))         { gt -> row_index        = atoi(v); }
         else if (0 == strcmp(k, "layer_index"))       { gt -> layer_index      = atoi(v); }
-        else if (0 == strcmp(k, "timeout"))           { gt -> timeout          = atoi(v); }
         else if (0 == strcmp(k, "foreground_color"))  { gt -> foreground_color = strtol(v, NULL, 16); }
         else if (0 == strcmp(k, "background_color"))  { gt -> background_color = strtol(v, NULL, 16); }
         else if (0 == strcmp(k, "low_warn_color"))    { gt -> low_warn_color   = strtol(v, NULL, 16); }

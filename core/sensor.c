@@ -51,5 +51,12 @@ void sensor_print (FILE* fp, const Sensor* s)
       fprintf (fp, "    scale: %g\n", s -> scale);
     }
 
-    fprintf (fp, "    data_register_id: %d\n", s -> data_register_id);
+    if (s -> multiplexed) {
+      fprintf(stderr, "    multiplexer_value: %d", s -> multiplexer_value);
+      fprintf(stderr, "    multiplexer_offset: %d", s -> multiplexer_offset);
+    }
+
+    fprintf(fp, "    data_register_id: %d\n", s -> data_register_id);
+
 }
+  

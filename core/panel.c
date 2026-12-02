@@ -1,8 +1,6 @@
 #include <stdio.h>
 #include <gtk/gtk.h>
 
-#include "units.h"
-#include "candinista.h"
 #include "panel.h"
 
 char*
@@ -62,21 +60,15 @@ void panel_print (FILE* fp, const Panel* g) {
     fprintf (fp, "    low_warn_color: 0x%x\n", g -> low_warn_color);
   }
   
-  if (0 != g -> timeout) {
-    fprintf (fp, "    timeout: %d\n", g -> timeout);
-  }
 
   g -> vtable -> print(fp, g);
 
-  print_int_array (fp, "    register indicies", (unsigned int *)g -> data_register_ids, g -> data_register_id_count);
+  print_int_array(fp, "    register indicies",
+                  (unsigned int *)g -> data_register_ids, g -> data_register_id_count);
 }      
 
 void panel_init_base (Panel* p, Panel* lg) {
-
   memcpy (lg, p, sizeof (Panel));
-
-  sprintf(lg -> name, "%s-%d-%d-%d", string_from_panel_type_enum(lg -> type),
-          lg -> column_index, lg -> row_index, lg -> layer_index);
 }
 
 int

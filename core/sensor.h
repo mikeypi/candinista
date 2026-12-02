@@ -3,15 +3,17 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <linux/types.h>
 
 #define LITTLENDIAN 0
 #define BIGENDIAN 1
 
 struct Sensor {
     char  *name; /* only used for debugging */
-    int can_id;
+    uint32_t can_id;
     int can_data_offset;
     int can_data_width;
     double* x_values;
