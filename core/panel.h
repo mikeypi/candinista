@@ -5,9 +5,7 @@
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
-#include "units.h"
 #include "registers.h"
-#include "sensor.h"
 
 #define DEFAULT_TIMEOUT 600
 
@@ -34,6 +32,8 @@ typedef struct Panel Panel;
 struct PanelVTable {
   GtkDrawingAreaDrawFunc draw;
   void (*print) (FILE* fp, const Panel* g);
+  bool (*set_parameter)(Panel* p, const char* key, const char* value);
+  void (*finalize)(Panel* p);
 };
 
 typedef struct Panel {
@@ -44,18 +44,8 @@ typedef struct Panel {
     int layer_index;
     bool border;                       
 
-    double min;                       
-    double max;                       
     double low_warn;
     double high_warn;
-
-    unit_type units;                  
-    unit_type pressure_units;         
-    unit_type temperature_units;      
-    unit_type speed_units;
-    unit_type altitude_units;
-
-    char label[80];                   
 
     int foreground_color;
     int background_color;
@@ -64,20 +54,20 @@ typedef struct Panel {
     int timeout_warn_color;
 
     bool visible;
-    char output_format[80];
 
     unsigned int data_register_ids[RLAST - RZERO];
     unsigned int data_register_id_count;
 } Panel;
 
 /* lifecycle */
-Panel* create_linear_gauge_panel (Panel* p);
-Panel* create_radial_gauge_panel (Panel* p);
-Panel* create_info_panel (Panel* p);
-Panel* create_tpms_panel (Panel* p);
-Panel* create_gps_panel(Panel *p);
-Panel* create_text_panel (Panel* p);
-void panel_init_base (Panel* p, Panel* lg);
+Panel* create_linear_gauge_panel (void);
+Panel* create_radial_gauge_panel (void);
+Panel* create_info_panel (void);
+Panel* create_tpms_panel (void);
+Panel* create_gps_panel (void);
+Panel* create_text_panel (void);
+Panel* panel_create (panel_type type);
+void panel_finalize (Panel* p);
 
 /* base functions (work for all panel types) */
 static inline int panel_get_column_index (const Panel* g)       { return (g -> column_index); }

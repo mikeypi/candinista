@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 #include <gtk/gtk.h>
+#include "units.h"
 #include "panel.h"
 
 typedef struct
@@ -14,6 +15,11 @@ typedef struct
 
 typedef struct {
     Panel base;
+    unit_type units;
+    char label[80];
+    char output_format[80];
+    double min;
+    double max;
     double radius;
     double start_angle;
     double end_angle;
@@ -36,6 +42,11 @@ typedef struct
 /* concrete type */
 typedef struct {
     Panel base;
+    unit_type units;
+    char label[80];
+    char output_format[80];
+    double min;
+    double max;
     double bargraph_origin_x;
     double bargraph_origin_y;
     double bargraph_width;
@@ -47,21 +58,28 @@ typedef struct {
 /* concrete type */
 typedef struct {
     Panel base;
+    unit_type units;
+    char label[80];
+    char output_format[80];
 } TextPanel;
 
 /* concrete type */
 typedef struct {
     Panel base;
+    unit_type units;
 } InfoPanel;
 
 /* concrete type */
 typedef struct {
     Panel base;
+    unit_type units;
 } GPSPanel;
 
 /* concrete type */
 typedef struct {
     Panel base;
+    unit_type pressure_units;
+    unit_type temperature_units;
 } TPMSPanel;
 
 #endif

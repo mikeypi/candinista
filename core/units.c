@@ -17,7 +17,7 @@ str_from_unit_enum (const unit_type unit) {
   case KPH: return ("kph");
   case FOOT: return ("foot");
   case METER: return ("meter");
-  default: return ("UNKNOWN_UNIT");
+  default: return ("none");
   }
 }
 
@@ -25,8 +25,9 @@ unit_type
 enum_from_unit_str (const char* temp) {
   char buffer[80];
   size_t i;
+  if (strlen(temp) >= sizeof buffer) return UNKNOWN_UNIT;
   for (i = 0; i < strlen (temp); i++) {
-    buffer[i] = tolower (temp[i]);
+    buffer[i] = tolower ((unsigned char)temp[i]);
   }
 
   buffer[i] = '\0';

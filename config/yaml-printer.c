@@ -23,13 +23,13 @@ void configuration_print (FILE* fp, const Configuration* d) {
     return;
   }
 
-  fprintf (fp, "sensors:\n");
+  fprintf (fp, d->sensor_count ? "sensors:\n" : "sensors: []\n");
   for (int i = 0; i < d -> sensor_count; i++) {
     sensor_print (fp, &d -> sensors[i]);
     fprintf (fp, "\n");
   }
 
-  fprintf (fp, "\npanels:\n");
+  fprintf (fp, d->panel_count ? "\npanels:\n" : "\npanels: []\n");
   for (int i = 0; i < d -> panel_count; i++) {
     panel_print (fp, d -> panels[i]);
     fprintf (fp, "\n");

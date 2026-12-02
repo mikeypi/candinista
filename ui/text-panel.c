@@ -1,7 +1,9 @@
+#include "yaml-output.h"
 #define XOFFSET 0
 #define YOFFSET 40
 
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
@@ -30,7 +32,7 @@ void draw_text_panel (GtkDrawingArea* area,
   int register_state;
   
   register_state = register_read(rp -> base.data_register_ids[0], &value);
-  value = convert_units(value, rp -> base.units);
+  value = convert_units(value, rp -> units);
 
   switch (register_state) {
   case VALID:
@@ -71,13 +73,13 @@ void draw_text_panel (GtkDrawingArea* area,
   set_rgba (cr, foreground_color, 1.0);
 
   cairo_set_font_size (cr, DEFAULT_LABEL_FONT_SIZE - 4);
-  sprintf (buffer, "%s", str_from_unit_enum (rp -> base.units));
+  sprintf (buffer, "%s", str_from_unit_enum (rp -> units));
   show_text_left_justified (cr, 238 + XOFFSET + 40, 65 + YOFFSET, buffer);
   cairo_set_font_size (cr, DEFAULT_LABEL_FONT_SIZE);
 
   // Print Label
-  if ('\0' != rp -> base.label[0]) {
-    sprintf (buffer, "%s", rp -> base.label);
+  if ('\0' != rp -> label[0]) {
+    sprintf (buffer, "%s", rp -> label);
     show_text_unjustified (cr, 20 + XOFFSET, 10 + YOFFSET, buffer);
     cairo_set_font_size (cr, DEFAULT_LABEL_FONT_SIZE);
   }
@@ -92,7 +94,7 @@ void draw_text_panel (GtkDrawingArea* area,
 			  );
 
   cairo_set_font_size (cr, DEFAULT_VALUE_FONT_SIZE + 20);
-  sprintf (buffer, rp -> base.output_format, value);
+  sprintf (buffer, rp -> output_format, value);
     
   if (3 < strlen (buffer)) {
     show_text_right_justified (cr, width / 2.0 - 20, 180 + YOFFSET, buffer, 4);
@@ -110,30 +112,42 @@ void draw_text_panel (GtkDrawingArea* area,
 }
 
 void print_text_panel (FILE* fp, const Panel* g) {
-  TextPanel* rp = (TextPanel*) g;
+  const TextPanel* rp = (const TextPanel*) g;
 
-  fprintf (fp, "    label: \"%s\"\n", rp -> base.label);
-  fprintf (fp, "    low_warn : %.1f\n", rp -> base.low_warn);
-  fprintf (fp, "    high_warn: %.1f\n", rp -> base.high_warn);
-  fprintf (fp, "    output_format: \"%s\"\n", rp -> base.output_format);
-  fprintf (fp, "    units: \"%s\"\n", str_from_unit_enum (rp -> base.units));
+  yaml_print_string(fp, "    label", rp->label);
+  yaml_print_string(fp, "    output_format", rp->output_format);
+  fprintf (fp, "    units: \"%s\"\n", str_from_unit_enum (rp -> units));
 
 }
 
+static bool text_set_parameter (Panel* p, const char* key, const char* value) {
+  TextPanel* lg = (TextPanel*) p;
+  if (strcmp(key, "label") == 0) {
+    snprintf(lg->label, sizeof lg->label, "%s", value);
+    return true;
+  }
+  if (strcmp(key, "output_format") == 0) {
+    snprintf(lg->output_format, sizeof lg->output_format, "%s", value);
+    return true;
+  }
+  if (strcmp(key, "units") == 0) {
+    lg->units = enum_from_unit_str(value);
+    return true;
+  }
+  return false;
+}
+
+
 static const struct PanelVTable text_vtable = {
+  .set_parameter = text_set_parameter,
   .draw = draw_text_panel,
   .print = (void (*) (FILE*, const Panel*)) print_text_panel,
 };
 
-Panel* create_text_panel (Panel* p) {
-  TextPanel *lg = g_new0 (typeof (*lg), 1);
-  
-  if (p -> min > p -> max) {
-    fprintf (stderr, "error: min greater than max for text panel\n");
-  }
-
-  panel_init_base (p, (Panel*) lg);
-  lg -> base.vtable = &text_vtable;
-  
-  return (Panel*) lg;
+Panel* create_text_panel (void) {
+  TextPanel* lg = calloc(1, sizeof *lg);
+  if (!lg) return NULL;
+  lg->base.vtable = &text_vtable;
+  lg->units = FAHRENHEIT; /* preserve previous zero-initialized default */
+  return &lg->base;
 }

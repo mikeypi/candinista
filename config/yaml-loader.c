@@ -4,7 +4,7 @@
 //   1. Load the whole document into a yaml_document_t node tree.
 //   2. Walk the top-level mapping to find "sensors" and "panels".
 //   3. Iterate the sequence under each key and map each entry's
-//      key/value pairs directly onto SensorParameters / PanelParameters.
+//      key/value pairs directly onto Sensor / allocated panel.
 //
 // Helper convention:
 //   node_key(doc, n)   — returns the char* of a YAML_SCALAR_NODE
@@ -138,10 +138,14 @@ enum_from_type_str (const char *temp)
 /* Parse one sensor mapping node -> SensorParameters                   */
 /* ------------------------------------------------------------------ */
 
+static bool parse_bool(const char *v) {
+    return g_ascii_strcasecmp(v, "true") == 0 || strcmp(v, "1") == 0;
+}
+
 static int
 parse_sensor (yaml_document_t *doc, yaml_node_t *map, Sensor *st)
 {
-    unsigned int timeout = 0;
+    gint64 timeout = 0;
 
     memset(st, 0, sizeof *st);
     st -> scale  = NAN;
@@ -166,12 +170,12 @@ parse_sensor (yaml_document_t *doc, yaml_node_t *map, Sensor *st)
         else if (0 == strcmp(k, "scale")) { st -> scale = atof(v); }
         else if (0 == strcmp(k, "offset")) { st -> offset = atof(v); }
         else if (0 == strcmp(k, "register")) { st -> data_register_id = atoi(v); }
-        else if (0 == strcmp(k, "signed")) { st -> is_signed = true; }
-        else if (0 == strcmp(k, "multiplexed")) { st -> multiplexed = strcmp (v, "true") ? true : false; }
+        else if (0 == strcmp(k, "signed")) { st -> is_signed = parse_bool(v); }
+        else if (0 == strcmp(k, "multiplexed")) { st -> multiplexed = parse_bool(v); }
         else if (0 == strcmp(k, "multiplexer_value")) { st -> multiplexer_value = atoi(v); }
         else if (0 == strcmp(k, "multiplexer_offset")) { st -> multiplexer_offset = atoi(v); }
-        else if (0 == strcmp(k, "timeout")) { timeout = atoi(v); }
-        else if (0 == strcmp(k, "little_endian")) { st -> little_endian = strcmp (v, "true") ? true : false; }
+        else if (0 == strcmp(k, "timeout")) { timeout = g_ascii_strtoll(v, NULL, 10); }
+        else if (0 == strcmp(k, "little_endian")) { st -> little_endian = parse_bool(v); }
 
         else if (0 == strcmp(k, "x_values")) {
             read_double_sequence(doc, vn, &st -> x_values, &st -> n_values);
@@ -193,22 +197,12 @@ parse_sensor (yaml_document_t *doc, yaml_node_t *map, Sensor *st)
 }
 
 /* ------------------------------------------------------------------ */
-/* Parse one panel mapping node -> PanelParameters                     */
+/* Parse one panel mapping node -> allocated panel                     */
 /* ------------------------------------------------------------------ */
 
 static int
 parse_panel (yaml_document_t *doc, yaml_node_t *map, Panel *gt)
 {
-    memset(gt, 0, sizeof *gt);
-
-    gt -> type = UNKNOWN_PANEL;
-    gt -> output_format[0] = '\0';
-    
-    gt -> background_color =  DEFAULT_BACKGROUND_RGB;
-    gt -> foreground_color = DEFAULT_FOREGROUND_RGB;
-    gt -> high_warn_color = DEFAULT_HIGH_WARN_RGB;
-    gt -> low_warn_color = DEFAULT_LOW_WARN_RGB;
-
     if (!map || map -> type != YAML_MAPPING_NODE) return 0;
 
     yaml_node_pair_t *pair;
@@ -221,30 +215,25 @@ parse_panel (yaml_document_t *doc, yaml_node_t *map, Panel *gt)
         const char  *k  = node_str(doc, kn);
         const char  *v  = node_str(doc, vn);
 
-        if      (0 == strcmp(k, "type"))              { gt -> type             = enum_from_type_str(v); }
+        if      (0 == strcmp(k, "type"))              { /* type was resolved before allocation */ }
         else if (0 == strcmp(k, "low_warn"))          { gt -> low_warn         = atof(v); }
         else if (0 == strcmp(k, "high_warn"))         { gt -> high_warn        = atof(v); }
-        else if (0 == strcmp(k, "min_value"))         { gt -> min              = atof(v); }
-        else if (0 == strcmp(k, "max_value"))         { gt -> max              = atof(v); }
-        else if (0 == strcmp(k, "label"))             { strncpy(gt -> label, v, 63); gt -> label[63] = '\0'; }
         else if (0 == strcmp(k, "border"))            { gt -> border           = atoi(v); }
         else if (0 == strcmp(k, "column_index"))      { gt -> column_index     = atoi(v); }
         else if (0 == strcmp(k, "row_index"))         { gt -> row_index        = atoi(v); }
         else if (0 == strcmp(k, "layer_index"))       { gt -> layer_index      = atoi(v); }
         else if (0 == strcmp(k, "foreground_color"))  { gt -> foreground_color = strtol(v, NULL, 16); }
         else if (0 == strcmp(k, "background_color"))  { gt -> background_color = strtol(v, NULL, 16); }
+        else if (0 == strcmp(k, "timeout_warn_color")) { gt->timeout_warn_color = strtol(v, NULL, 16); }
         else if (0 == strcmp(k, "low_warn_color"))    { gt -> low_warn_color   = strtol(v, NULL, 16); }
         else if (0 == strcmp(k, "high_warn_color"))   { gt -> high_warn_color  = strtol(v, NULL, 16); }
-        else if (0 == strcmp(k, "output_format"))     { strncpy(gt -> output_format, v, 63); gt -> output_format[63] = '\0'; }
-        else if (0 == strcmp(k, "units"))             { gt -> units            = enum_from_unit_str(v); }
-        else if (0 == strcmp(k, "pressure_units"))    { gt -> pressure_units   = enum_from_unit_str(v); }
-        else if (0 == strcmp(k, "temperature_units")) { gt -> temperature_units= enum_from_unit_str(v); }
         else if (0 == strcmp(k, "registers")) {
             read_unsigned_sequence(doc, vn, gt -> data_register_ids,
                                  &gt -> data_register_id_count);
         }
 
-        else {
+        else if (!gt->vtable->set_parameter ||
+                 !gt->vtable->set_parameter(gt, k, v)) {
             fprintf(stderr, "unknown panel key '%s' — ignored\n", k);
         }
     }
@@ -305,7 +294,7 @@ configuration_load_yaml (const char *path)
             Sensor st = {0};
 
             if (!parse_sensor(&document, entry, &st)) continue;
-            if (!st.name[0] || st.can_id == 0)        continue;
+            if (!st.name || !st.name[0] || st.can_id == 0)        continue;
 
             interpolation_array_sort(st.x_values, st.y_values, st.n_values);
 
@@ -325,25 +314,15 @@ configuration_load_yaml (const char *path)
              item++)
         {
             yaml_node_t   *entry = yaml_document_get_node(&document, *item);
-            Panel gt;
-
-            if (!parse_panel(&document, entry, &gt)) continue;
-            if (gt.type == UNKNOWN_PANEL)             continue;
-
-            Panel *g = NULL;
-            switch (gt.type) {
-            case RADIAL_PRESSURE_PANEL:
-            case RADIAL_TEMPERATURE_PANEL:  g = create_radial_gauge_panel(&gt); break;
-            case LINEAR_PRESSURE_PANEL:
-            case LINEAR_TEMPERATURE_PANEL:  g = create_linear_gauge_panel(&gt); break;
-            case INFO_PANEL:                g = create_info_panel(&gt);         break;
-            case TPMS_PANEL:                g = create_tpms_panel(&gt);         break;
-            case GPS_PANEL:                 g = create_gps_panel(&gt);          break;
-            case TEXT_PANEL:                g = create_text_panel(&gt);         break;
-            default:
-                fprintf(stderr, "unhandled panel type %d\n", gt.type);
-                break;
+            panel_type type = enum_from_type_str(node_str(&document,
+                mapping_lookup(&document, entry, "type")));
+            Panel* g = panel_create(type);
+            if (!g) continue;
+            if (!parse_panel(&document, entry, g)) {
+                panel_destroy(g);
+                continue;
             }
+            panel_finalize(g);
 
             if (g) {
                 d -> panels = realloc(d -> panels,

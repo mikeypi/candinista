@@ -2,6 +2,7 @@
 #define YOFFSET 40
 
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
@@ -48,7 +49,7 @@ void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
     int register_state;
 
     register_state = register_read(rp -> base.data_register_ids[pressure_register], &pressure);
-    pressure = convert_units(pressure, rp -> base.units);
+    pressure = convert_units(pressure, rp -> pressure_units);
 
     switch (register_state) {
     case VALID:
@@ -68,10 +69,9 @@ void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
        only checking the voltage for stalenss may be workable */
     
     register_state = register_read(rp -> base.data_register_ids[temperature_register], &temperature);
-    temperature = convert_units(temperature, rp -> base.units);
+    temperature = convert_units(temperature, rp -> temperature_units);
 
     register_state = register_read(rp -> base.data_register_ids[battery_voltage_register], &battery_voltage);
-    battery_voltage = convert_units(battery_voltage, rp -> base.units);
 
     set_rgba (cr, foreground_color, 1.0);
 
@@ -109,8 +109,8 @@ void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
     yy = (top) ? y + 35 : y + 100;
     xx = (right) ? x + 95 :  x + 45 + ((ax - 1) * 18);
 
-    sprintf (abuf, "%s", str_from_unit_enum (rp -> base.pressure_units));
-    sprintf (bbuf, "%s", str_from_unit_enum (rp -> base.temperature_units));
+    sprintf (abuf, "%s", str_from_unit_enum (rp -> pressure_units));
+    sprintf (bbuf, "%s", str_from_unit_enum (rp -> temperature_units));
   
     if (right) {
         show_text_right_justified (cr, 34 + xx, yy, abuf, 3); 
@@ -207,21 +207,35 @@ void draw_tpms_panel (GtkDrawingArea* area,
 void print_tpms_panel(FILE *fp, const Panel *g) {
     TPMSPanel* tp = (TPMSPanel*) g;
     fprintf(fp, "    pressure_units: \"%s\"\n",
-            str_from_unit_enum(tp -> base.pressure_units));
+            str_from_unit_enum(tp -> pressure_units));
     fprintf(fp, "    temperature_units: \"%s\"\n",
-            str_from_unit_enum(tp -> base.temperature_units));
+            str_from_unit_enum(tp -> temperature_units));
+}
+
+static bool tpms_set_parameter (Panel* p, const char* key, const char* value) {
+  TPMSPanel* lg = (TPMSPanel*) p;
+  if (strcmp(key, "pressure_units") == 0) {
+    lg->pressure_units = enum_from_unit_str(value);
+    return true;
+  }
+  if (strcmp(key, "temperature_units") == 0) {
+    lg->temperature_units = enum_from_unit_str(value);
+    return true;
+  }
+  return false;
 }
 
 static const struct PanelVTable linear_vtable = {
+  .set_parameter = tpms_set_parameter,
     .draw = draw_tpms_panel,
     .print = (void (*) (FILE* fp, const Panel*)) print_tpms_panel,
 };
 
-Panel* create_tpms_panel (Panel* p) {
-    TPMSPanel *lg = g_new0 (typeof (*lg), 1);
-
-    panel_init_base (p, (Panel*) lg);
-    lg -> base.vtable = &linear_vtable;
-
-    return (Panel*) lg;
+Panel* create_tpms_panel (void) {
+  TPMSPanel* lg = calloc(1, sizeof *lg);
+  if (!lg) return NULL;
+  lg->base.vtable = &linear_vtable;
+  lg->pressure_units = UNKNOWN_UNIT;
+  lg->temperature_units = UNKNOWN_UNIT;
+  return &lg->base;
 }

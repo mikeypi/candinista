@@ -20,6 +20,7 @@ extern data_register data_register_file[RLAST - RZERO];
 
 extern void register_write (unsigned int id, double value);
 extern register_state register_read (unsigned int id, double *result);
+extern gint64 register_get_timeout(unsigned int id);
 extern void register_set_timeout (unsigned int id, gint64 timeout);
 
 #endif

@@ -2,6 +2,7 @@
 #define YOFFSET 40
 
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
@@ -34,7 +35,7 @@ void draw_info_panel (GtkDrawingArea* area,
   int register_state;
   
   register_state = register_read(rp -> base.data_register_ids[0], &value);
-  value = convert_units(value, rp -> base.units);
+  value = convert_units(value, rp -> units);
 
   switch (register_state) {
   case VALID:
@@ -93,22 +94,29 @@ void draw_info_panel (GtkDrawingArea* area,
 }
 
 void print_info_panel (FILE* fp, const Panel* g) {
-  (void) fp;
-  (void) g;
+  const InfoPanel* p = (const InfoPanel*)g;
+  fprintf(fp, "    units: \"%s\"\n", str_from_unit_enum(p->units));
+}
+
+static bool info_set_parameter (Panel* p, const char* key, const char* value) {
+  InfoPanel* lg = (InfoPanel*) p;
+  if (strcmp(key, "units") == 0) {
+    lg->units = enum_from_unit_str(value);
+    return true;
+  }
+  return false;
 }
 
 static const struct PanelVTable info_vtable = {
+  .set_parameter = info_set_parameter,
   .draw = draw_info_panel,
   .print = (void (*) (FILE*, const Panel*)) print_info_panel,
 };
 
-Panel* create_info_panel (Panel* p) {
-
-  InfoPanel *lg = calloc (1, sizeof *lg);
-  
-  panel_init_base (p, (Panel*) lg);
-  lg -> base.vtable = &info_vtable;
-  
-  return (Panel*) lg;
+Panel* create_info_panel (void) {
+  InfoPanel* lg = calloc(1, sizeof *lg);
+  if (!lg) return NULL;
+  lg->base.vtable = &info_vtable;
+  lg->units = FAHRENHEIT; /* preserve previous zero-initialized default */
+  return &lg->base;
 }
-

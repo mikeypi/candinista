@@ -3,6 +3,7 @@
 
 #define _GNU_SOURCE
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <stddef.h>
 #include <gtk/gtk.h>
@@ -11,6 +12,7 @@
 #include "registers.h"
 #include "panel.h"
 #include "cairo-misc.h"
+#include "panel.h"
 #include "panel_specs.h"
  
 void draw_gps_panel (GtkDrawingArea* area,
@@ -73,7 +75,7 @@ void draw_gps_panel (GtkDrawingArea* area,
   double d;
 
   register_state = register_read(rp -> base.data_register_ids[ECUMASTERS_LATTITUDE_REGISTER], &d);
-  d = convert_units(d, rp -> base.units);
+  d = convert_units(d, rp -> units);
 
   switch (register_state) {
   case VALID:
@@ -233,20 +235,29 @@ void draw_gps_panel (GtkDrawingArea* area,
 
 void print_gps_panel (FILE* fp, const Panel* g)
 {
-  (void) fp;
-  (void) g;
+  const GPSPanel* p = (const GPSPanel*)g;
+  fprintf(fp, "    units: \"%s\"\n", str_from_unit_enum(p -> units));
+}
+
+static bool gps_set_parameter (Panel* p, const char* key, const char* value) {
+  GPSPanel* lg = (GPSPanel*) p;
+  if (strcmp(key, "units") == 0) {
+    lg -> units = enum_from_unit_str(value);
+    return true;
+  }
+  return false;
 }
 
 static const struct PanelVTable gps_vtable = {
+  .set_parameter = gps_set_parameter,
   .draw = draw_gps_panel,
   .print = (void (*) (FILE* fp, const Panel*)) print_gps_panel,
 };
 
-Panel* create_gps_panel (Panel* p) {
-  GPSPanel *lg = g_new0 (typeof (*lg), 1);
-  
-  panel_init_base (p, (Panel*) lg);
+Panel* create_gps_panel (void) {
+  GPSPanel* lg = calloc(1, sizeof *lg);
+  if (!lg) return NULL;
   lg -> base.vtable = &gps_vtable;
-
-  return (Panel*) lg;
+  lg -> units = FAHRENHEIT; /* preserve previous zero-initialized default */
+  return &lg -> base;
 }

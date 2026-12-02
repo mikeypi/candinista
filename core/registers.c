@@ -47,3 +47,11 @@ void register_set_timeout (unsigned int id, gint64 timeout) {
     g_mutex_unlock(&register_mutex);
 }
 
+
+gint64 register_get_timeout(unsigned int id) {
+    if (id >= RLAST) return 0;
+    g_mutex_lock(&register_mutex);
+    gint64 timeout = data_register_file[id].timeout;
+    g_mutex_unlock(&register_mutex);
+    return timeout;
+}

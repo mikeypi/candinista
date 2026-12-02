@@ -94,6 +94,10 @@ process_can_frame (struct can_frame* frame)
         return (FALSE);
     }
 
+    if (data_logging) {
+        log_data (frame);
+    }
+    
     uint32_t can_id;
 
     if (frame -> can_id & CAN_EFF_FLAG) {
