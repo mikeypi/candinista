@@ -1,4 +1,3 @@
-#include "yaml-output.h"
 #define XOFFSET 0
 #define YOFFSET 40
 
@@ -46,36 +45,9 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
                        VALUE_STANDARD, foreground_color, false, false);
 }
 
-void print_text_panel(FILE *fp, const Panel *g) {
-  const TextPanel *rp = (const TextPanel *)g;
-
-  yaml_print_string(fp, "    label", rp->label);
-  yaml_print_string(fp, "    output_format", rp->output_format);
-  fprintf(fp, "    units: \"%s\"\n", str_from_unit_enum(rp->units));
-}
-
-static bool text_set_parameter(Panel *p, const char *key, const char *value) {
-  TextPanel *lg = (TextPanel *)p;
-  if (strcmp(key, "label") == 0) {
-    snprintf(lg->label, sizeof lg->label, "%s", value);
-    return true;
-  }
-  if (strcmp(key, "output_format") == 0) {
-    snprintf(lg->output_format, sizeof lg->output_format, "%s", value);
-    return true;
-  }
-  if (strcmp(key, "units") == 0) {
-    lg->units = enum_from_unit_str(value);
-    return true;
-  }
-  return false;
-}
-
 static const struct PanelVTable text_vtable = {
-    .set_parameter = text_set_parameter,
     .update = text_update,
     .draw = draw_text_panel,
-    .print = (void (*)(FILE *, const Panel *))print_text_panel,
 };
 
 Panel *create_text_panel(void) {

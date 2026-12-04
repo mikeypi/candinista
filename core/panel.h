@@ -56,8 +56,6 @@ typedef struct {
 struct PanelVTable {
   GtkDrawingAreaDrawFunc draw;
   bool (*update)(Panel *p);
-  void (*print)(FILE *fp, const Panel *g);
-  bool (*set_parameter)(Panel *p, const char *key, const char *value);
   void (*finalize)(Panel *p);
 };
 
@@ -115,6 +113,5 @@ bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
 int get_fg_color(const Panel *g, const double value);
 
 /* virtual functions */
-void panel_print(FILE *fp, const Panel *g);
 // void   panel_draw (Panel* g, void* cairo_ctx);
 #endif

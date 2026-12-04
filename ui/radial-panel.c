@@ -1,4 +1,3 @@
-#include "yaml-output.h"
 #include <assert.h>
 #include <gtk/gtk.h>
 #include <math.h>
@@ -113,41 +112,6 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
                        VALUE_COMPACT, foreground_color, true, true);
 }
 
-static void print_radial_gauge_panel(FILE *fp, const Panel *g) {
-  const RadialPanel *rp = (const RadialPanel *)g;
-
-  yaml_print_string(fp, "    label", rp->label);
-  fprintf(fp, "    min_value: %.17g\n", rp->min);
-  fprintf(fp, "    max_value: %.17g\n", rp->max);
-  yaml_print_string(fp, "    output_format", rp->output_format);
-  fprintf(fp, "    units: \"%s\"\n", str_from_unit_enum(rp->units));
-}
-
-static bool radial_set_parameter(Panel *p, const char *key, const char *value) {
-  RadialPanel *lg = (RadialPanel *)p;
-  if (strcmp(key, "label") == 0) {
-    snprintf(lg->label, sizeof lg->label, "%s", value);
-    return true;
-  }
-  if (strcmp(key, "output_format") == 0) {
-    snprintf(lg->output_format, sizeof lg->output_format, "%s", value);
-    return true;
-  }
-  if (strcmp(key, "min_value") == 0) {
-    lg->min = atof(value);
-    return true;
-  }
-  if (strcmp(key, "max_value") == 0) {
-    lg->max = atof(value);
-    return true;
-  }
-  if (strcmp(key, "units") == 0) {
-    lg->units = enum_from_unit_str(value);
-    return true;
-  }
-  return false;
-}
-
 static void radial_finalize(Panel *p) {
   RadialPanel *lg = (RadialPanel *)p;
   if ((0 == lg->max) && (0 == lg->min)) {
@@ -179,11 +143,9 @@ static void radial_finalize(Panel *p) {
 }
 
 static const struct PanelVTable radial_vtable = {
-    .set_parameter = radial_set_parameter,
     .finalize = radial_finalize,
     .update = radial_update,
     .draw = draw_radial_gauge_panel,
-    .print = (void (*)(FILE *, const struct Panel *))print_radial_gauge_panel,
 };
 
 Panel *create_radial_gauge_panel(void) {

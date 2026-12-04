@@ -1,4 +1,3 @@
-#include "yaml-output.h"
 #define XOFFSET 0
 #define YOFFSET 40
 
@@ -68,41 +67,6 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
                        VALUE_STANDARD, foreground_color, true, true);
 }
 
-void print_linear_panel(FILE *fp, const Panel *g) {
-  const LinearPanel *rp = (const LinearPanel *)g;
-
-  yaml_print_string(fp, "    label", rp->label);
-  fprintf(fp, "    min_value: %.17g\n", rp->min);
-  fprintf(fp, "    max_value: %.17g\n", rp->max);
-  yaml_print_string(fp, "    output_format", rp->output_format);
-  fprintf(fp, "    units: \"%s\"\n", str_from_unit_enum(rp->units));
-}
-
-static bool linear_set_parameter(Panel *p, const char *key, const char *value) {
-  LinearPanel *lg = (LinearPanel *)p;
-  if (strcmp(key, "label") == 0) {
-    snprintf(lg->label, sizeof lg->label, "%s", value);
-    return true;
-  }
-  if (strcmp(key, "output_format") == 0) {
-    snprintf(lg->output_format, sizeof lg->output_format, "%s", value);
-    return true;
-  }
-  if (strcmp(key, "min_value") == 0) {
-    lg->min = atof(value);
-    return true;
-  }
-  if (strcmp(key, "max_value") == 0) {
-    lg->max = atof(value);
-    return true;
-  }
-  if (strcmp(key, "units") == 0) {
-    lg->units = enum_from_unit_str(value);
-    return true;
-  }
-  return false;
-}
-
 static void linear_finalize(Panel *p) {
   LinearPanel *lg = (LinearPanel *)p;
   if ((0 == lg->max) && (0 == lg->min)) {
@@ -140,11 +104,9 @@ static void linear_finalize(Panel *p) {
 }
 
 static const struct PanelVTable linear_vtable = {
-    .set_parameter = linear_set_parameter,
     .finalize = linear_finalize,
     .update = linear_update,
     .draw = draw_linear_gauge_panel,
-    .print = (void (*)(FILE *, const Panel *))print_linear_panel,
 };
 
 Panel *create_linear_gauge_panel(void) {

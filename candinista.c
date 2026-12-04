@@ -525,8 +525,7 @@ main (int argc, char** argv) {
             break;
       
         case 'p':
-            configuration_print (stdout, cfg);
-            exit (0);
+            exit (configuration_print (stdout, cfg) ? EXIT_SUCCESS : EXIT_FAILURE);
             break;
 
         default:

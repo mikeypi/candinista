@@ -19,56 +19,12 @@ char *string_from_panel_type_enum(const panel_type t) {
     return ("tpms");
   case GPS_PANEL:
     return ("gps");
+  case TEXT_PANEL:
+    return ("text");
   case UNKNOWN_PANEL:
   default:
     return ("unknown panel type");
   }
-}
-
-static void print_int_array(FILE *fp, const char *label, unsigned int *v,
-                            size_t count) {
-  fprintf(fp, "%s: [", label);
-  for (size_t i = 0; i < count; i++) {
-    fprintf(fp, "%d", v[i]);
-    if (i + 1 < count)
-      fprintf(fp, ", ");
-  }
-
-  fprintf(fp, "]\n");
-}
-
-void panel_print(FILE *fp, const Panel *g) {
-  fprintf(fp, "  - type: %s\n", string_from_panel_type_enum(g->type));
-
-  fprintf(fp, "    row_index: %d\n", g->row_index);
-  fprintf(fp, "    column_index: %d\n", g->column_index);
-  fprintf(fp, "    layer_index: %d\n", g->layer_index);
-
-  if (0 != g->border) {
-    fprintf(fp, "    border: %d\n", g->border);
-  }
-
-  if (DEFAULT_FOREGROUND_RGB != g->foreground_color) {
-    fprintf(fp, "    foreground_color: 0x%x\n", g->foreground_color);
-  }
-
-  if (DEFAULT_BACKGROUND_RGB != g->background_color) {
-    fprintf(fp, "    background_color: 0x%x\n", g->background_color);
-  }
-
-  if (DEFAULT_HIGH_WARN_RGB != g->high_warn_color) {
-    fprintf(fp, "    high_warn_color: 0x%x\n", g->high_warn_color);
-  }
-
-  if (DEFAULT_LOW_WARN_RGB != g->low_warn_color) {
-    fprintf(fp, "    low_warn_color: 0x%x\n", g->low_warn_color);
-  }
-
-  g->vtable->print(fp, g);
-
-  print_int_array(fp, "    register indicies",
-                  (unsigned int *)g->data_register_ids,
-                  g->data_register_id_count);
 }
 
 Panel *panel_create(panel_type type) {

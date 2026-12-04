@@ -181,25 +181,9 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   cairo_stroke(cr);
 }
 
-void print_gps_panel(FILE *fp, const Panel *g) {
-  const GPSPanel *p = (const GPSPanel *)g;
-  fprintf(fp, "    units: \"%s\"\n", str_from_unit_enum(p -> units));
-}
-
-static bool gps_set_parameter(Panel *p, const char *key, const char *value) {
-  GPSPanel *lg = (GPSPanel *)p;
-  if (strcmp(key, "units") == 0) {
-    lg -> units = enum_from_unit_str(value);
-    return true;
-  }
-  return false;
-}
-
 static const struct PanelVTable gps_vtable = {
-    .set_parameter = gps_set_parameter,
     .draw = draw_gps_panel,
     .update = gps_update,
-    .print = (void (*)(FILE *fp, const Panel *))print_gps_panel,
 };
 
 Panel *create_gps_panel(void) {

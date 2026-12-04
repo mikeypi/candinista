@@ -8,7 +8,7 @@ project(candinista LANGUAGES C)
 find_package(PkgConfig REQUIRED)
 
 pkg_check_modules(GTK  REQUIRED IMPORTED_TARGET gtk4)
-pkg_check_modules(YAML REQUIRED IMPORTED_TARGET yaml-0.1)
+pkg_check_modules(CYAML REQUIRED IMPORTED_TARGET libcyaml)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
@@ -18,6 +18,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 add_library(candinsta_shared STATIC
     # Config / serialization
     ${CMAKE_CURRENT_SOURCE_DIR}/config/yaml-loader.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/config/cyaml-config.c
     ${CMAKE_CURRENT_SOURCE_DIR}/config/yaml-printer.c
 
     # UI / Cairo panel renderers
@@ -48,6 +49,7 @@ target_compile_options(candinsta_shared
 target_link_libraries(candinsta_shared
     PUBLIC
         PkgConfig::GTK
+        PkgConfig::CYAML
 )
 
 target_include_directories(candinsta_shared
@@ -80,7 +82,6 @@ target_link_libraries(candinista
     PRIVATE
         candinsta_shared
         PkgConfig::GTK
-        PkgConfig::YAML
 )
 
 # -----------------------------

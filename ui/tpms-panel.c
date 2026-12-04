@@ -167,32 +167,9 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   cairo_stroke(cr);
 }
 
-void print_tpms_panel(FILE *fp, const Panel *g) {
-  TPMSPanel *tp = (TPMSPanel *)g;
-  fprintf(fp, "    pressure_units: \"%s\"\n",
-          str_from_unit_enum(tp->pressure_units));
-  fprintf(fp, "    temperature_units: \"%s\"\n",
-          str_from_unit_enum(tp->temperature_units));
-}
-
-static bool tpms_set_parameter(Panel *p, const char *key, const char *value) {
-  TPMSPanel *lg = (TPMSPanel *)p;
-  if (strcmp(key, "pressure_units") == 0) {
-    lg->pressure_units = enum_from_unit_str(value);
-    return true;
-  }
-  if (strcmp(key, "temperature_units") == 0) {
-    lg->temperature_units = enum_from_unit_str(value);
-    return true;
-  }
-  return false;
-}
-
 static const struct PanelVTable tpms_vtable = {
-    .set_parameter = tpms_set_parameter,
     .draw = draw_tpms_panel,
     .update = tpms_update,
-    .print = (void (*)(FILE *fp, const Panel *))print_tpms_panel,
 };
 
 Panel *create_tpms_panel(void) {

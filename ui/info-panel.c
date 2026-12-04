@@ -69,25 +69,9 @@ void draw_info_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
     draw_text(cr, 20 + XOFFSET, 5 + YOFFSET + 23 * i, rp->lines[i], TEXT_LEFT);
 }
 
-void print_info_panel(FILE *fp, const Panel *g) {
-  const InfoPanel *p = (const InfoPanel *)g;
-  fprintf(fp, "    units: \"%s\"\n", str_from_unit_enum(p->units));
-}
-
-static bool info_set_parameter(Panel *p, const char *key, const char *value) {
-  InfoPanel *lg = (InfoPanel *)p;
-  if (strcmp(key, "units") == 0) {
-    lg->units = enum_from_unit_str(value);
-    return true;
-  }
-  return false;
-}
-
 static const struct PanelVTable info_vtable = {
-    .set_parameter = info_set_parameter,
     .draw = draw_info_panel,
     .update = info_update,
-    .print = (void (*)(FILE *, const Panel *))print_info_panel,
 };
 
 Panel *create_info_panel(void) {
