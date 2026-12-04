@@ -22,7 +22,6 @@ add_library(candinsta_shared STATIC
 
     # UI / Cairo panel renderers
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/cairo-misc.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/ui/gtk-glue.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/info-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/gps-panel.c

@@ -2,6 +2,7 @@
 #define PANEL_H
 
 #include "registers.h"
+#include "units.h"
 #include <gtk/gtk.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -88,6 +89,10 @@ static inline int panel_get_layer_index(const Panel *g) {
 }
 static inline panel_type panel_get_type(const Panel *g) { return (g->type); }
 static inline void panel_destroy(Panel *g) { free(g); }
+
+/* Returns false if no sample is available to draw. */
+bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
+                      double *value, int *foreground_color);
 
 int get_fg_color(const Panel *g, const double value);
 

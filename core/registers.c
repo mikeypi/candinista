@@ -4,41 +4,61 @@ static GMutex register_mutex;
 
 data_register data_register_file[RLAST - RZERO];
 
-void register_write(unsigned int id, double value) {
-
-  if (id >= RLAST) {
+void register_write_group(const unsigned int *ids, unsigned int count,
+                          const double *values) {
+  if (!count)
     return;
+  for (unsigned int i = 0; i < count; i++) {
+    if (ids[i] >= RLAST)
+      return;
   }
 
   g_mutex_lock(&register_mutex);
-
-  data_register_file[id].value = value;
-  data_register_file[id].valid = true;
-  data_register_file[id].last_update = g_get_monotonic_time();
-
+  gint64 now = g_get_monotonic_time();
+  for (unsigned int i = 0; i < count; i++) {
+    data_register *r = &data_register_file[ids[i]];
+    r->value = values[i];
+    r->valid = true;
+    r->last_update = now;
+  }
   g_mutex_unlock(&register_mutex);
 }
 
-extern register_state register_read(unsigned int id, double *result) {
+void register_write(unsigned int id, double value) {
+  register_write_group(&id, 1, &value);
+}
+
+register_state register_read_group(const unsigned int *ids, unsigned int count,
+                                   double *values) {
+  if (!count)
+    return STALE;
 
   g_mutex_lock(&register_mutex);
-
-  if (data_register_file[id].timeout > 0) {
-    if ((g_get_monotonic_time() - data_register_file[id].last_update) >
-        data_register_file[id].timeout) {
-      g_mutex_unlock(&register_mutex);
-      return (TIMEOUT);
-    }
+  register_state state = STALE;
+  for (unsigned int i = 0; i < count; i++) {
+    if (ids[i] >= RLAST)
+      goto done;
   }
 
-  if (data_register_file[id].valid) {
-    *result = data_register_file[id].value;
-    g_mutex_unlock(&register_mutex);
-    return (VALID);
-  }
+  const data_register *first = &data_register_file[ids[0]];
+  if (!first->valid)
+    goto done;
 
+  state = VALID;
+  if (first->timeout > 0 &&
+      g_get_monotonic_time() - first->last_update > first->timeout)
+    state = TIMEOUT;
+
+  for (unsigned int i = 0; i < count; i++)
+    values[i] = data_register_file[ids[i]].value;
+
+done:
   g_mutex_unlock(&register_mutex);
-  return (STALE);
+  return state;
+}
+
+register_state register_read(unsigned int id, double *result) {
+  return register_read_group(&id, 1, result);
 }
 
 void register_set_timeout(unsigned int id, gint64 timeout) {

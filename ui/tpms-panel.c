@@ -38,46 +38,25 @@ void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
   char abuf[80];
   char bbuf[80];
 
-  double pressure;
-  double temperature;
-  double battery_voltage;
-
-  int foreground_color;
-  int register_state;
-
-  register_state =
-      register_read(rp->base.data_register_ids[pressure_register], &pressure);
-  pressure = convert_units(pressure, rp->pressure_units);
-
-  switch (register_state) {
-  case VALID:
-    foreground_color = get_fg_color((Panel *)rp, pressure);
-    break;
-
-  case STALE:
-    /* see if this works out */
+  if (rp->base.data_register_id_count <= (unsigned int)battery_voltage_register)
     return;
 
-  case TIMEOUT:
-    foreground_color = rp->base.timeout_warn_color;
-    break;
-  }
+  unsigned int ids[] = {rp->base.data_register_ids[pressure_register],
+                        rp->base.data_register_ids[temperature_register],
+                        rp->base.data_register_ids[battery_voltage_register]};
+  double values[3];
+  register_state state = register_read_group(ids, 3, values);
+  if (state == STALE)
+    return;
 
-  /* The haltech tpms returns pressure, temperature and voltage as a triplet. So
-     only checking the voltage for stalenss may be workable */
-
-  register_state = register_read(
-      rp->base.data_register_ids[temperature_register], &temperature);
-  temperature = convert_units(temperature, rp->temperature_units);
-
-  register_state = register_read(
-      rp->base.data_register_ids[battery_voltage_register], &battery_voltage);
+  double pressure = convert_units(values[0], rp->pressure_units);
+  double temperature = convert_units(values[1], rp->temperature_units);
+  int foreground_color = state == TIMEOUT ? rp->base.timeout_warn_color
+                                          : get_fg_color(&rp->base, pressure);
 
   set_rgba(cr, foreground_color, 1.0);
 
-  cairo_select_font_face(cr, "DSEG7Classic", CAIRO_FONT_SLANT_ITALIC,
-                         CAIRO_FONT_WEIGHT_NORMAL);
-  cairo_set_font_size(cr, DEFAULT_VALUE_FONT_SIZE - 40);
+  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 40);
   cairo_set_line_width(cr, 1.0);
 
   /* Print Pressure and Temperature */
@@ -93,18 +72,15 @@ void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
   yy = (top) ? y + 35 : y + 100;
 
   if (right) {
-    show_text_right_justified(cr, x + 80, yy, abuf, 3);
-    show_text_right_justified(cr, x + 80, yy + 32, bbuf, 3);
+    draw_numeric_field(cr, (int)(x + 80), (int)(yy), abuf, 3);
+    draw_numeric_field(cr, (int)(x + 80), (int)(yy + 32), bbuf, 3);
   } else {
-    show_text_right_justified(cr, x + ((ax - 1) * 18), yy, abuf, 3);
-    show_text_right_justified(cr, x + ((ax - 1) * 18), yy + 32, bbuf, 3);
+    draw_numeric_field(cr, (int)(x + ((ax - 1) * 18)), (int)(yy), abuf, 3);
+    draw_numeric_field(cr, (int)(x + ((ax - 1) * 18)), (int)(yy + 32), bbuf, 3);
   }
 
   /* Print unit labels */
-  cairo_select_font_face(cr, "Orbitron", CAIRO_FONT_SLANT_NORMAL,
-                         CAIRO_FONT_WEIGHT_NORMAL);
-
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
 
   yy = (top) ? y + 35 : y + 100;
   xx = (right) ? x + 95 : x + 45 + ((ax - 1) * 18);
@@ -113,11 +89,11 @@ void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
   sprintf(bbuf, "%s", str_from_unit_enum(rp->temperature_units));
 
   if (right) {
-    show_text_right_justified(cr, 34 + xx, yy, abuf, 3);
-    show_text_right_justified(cr, 34 + xx, yy + 32, bbuf, 3);
+    draw_numeric_field(cr, (int)(34 + xx), (int)(yy), abuf, 3);
+    draw_numeric_field(cr, (int)(34 + xx), (int)(yy + 32), bbuf, 3);
   } else {
-    show_text_unjustified(cr, xx, yy, abuf);
-    show_text_unjustified(cr, xx, yy + 32, bbuf);
+    draw_text(cr, (int)(xx), (int)(yy), abuf, TEXT_LEFT);
+    draw_text(cr, (int)(xx), (int)(yy + 32), bbuf, TEXT_LEFT);
   }
 
   /* Print panel label */
@@ -126,7 +102,7 @@ void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
 
   cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
   char *panel_names[] = {"LF", "RF", "LR", "RR"};
-  show_text_unjustified(cr, xx, yy, panel_names[panel_number]);
+  draw_text(cr, (int)(xx), (int)(yy), panel_names[panel_number], TEXT_LEFT);
 }
 
 void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
@@ -135,20 +111,12 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   TPMSPanel *rp = *(TPMSPanel **)user_data;
   assert(NULL != rp);
 
-  int background_color = rp->base.background_color;
 
   double x;
   double y;
 
-  set_rgba(cr, background_color, 1.0);
-  cairo_paint(cr);
-
-  if (0 != rp->base.border) {
-    cairo_set_line_width(cr, 1.0);
-    set_rgba(cr, rp->base.foreground_color, 1.0);
-    rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
-    cairo_stroke(cr);
-  }
+  draw_panel_background(cr, &rp->base, width, height);
+  draw_panel_border(cr, &rp->base, width, height);
 
   set_rgba(cr, rp->base.foreground_color, 1.0);
   cairo_set_line_width(cr, 2.0);

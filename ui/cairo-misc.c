@@ -2,6 +2,7 @@
 #include <gtk/gtk.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 
 void set_rgba(cairo_t *cr, unsigned int color, double alpha) {
   unsigned int red = (color >> 16) & 0xff;
@@ -12,129 +13,152 @@ void set_rgba(cairo_t *cr, unsigned int color, double alpha) {
                         (double)blue / 255.0, alpha);
 }
 
-double show_text_unjustified(cairo_t *cr, int x, int y, char *buffer) {
+void draw_text(cairo_t *cr, double x, double y, const char *text,
+               TextAlignment alignment) {
+  cairo_text_extents_t extents;
+  if (alignment != TEXT_LEFT) {
+    cairo_text_extents(cr, text, &extents);
+    x -= alignment == TEXT_CENTER ? extents.width / 2.0 : extents.width;
+  }
   cairo_move_to(cr, x, y);
-  cairo_show_text(cr, buffer);
-  return (0);
+  cairo_show_text(cr, text);
 }
 
-double show_text_left_justified(cairo_t *cr, int x, int y, char *buffer) {
-  cairo_text_extents_t extents;
+void set_label_font(cairo_t *cr, double size) {
+  cairo_select_font_face(cr, "Orbitron", CAIRO_FONT_SLANT_NORMAL,
+                         CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(cr, size);
+}
 
-  cairo_text_extents(cr, buffer, &extents);
-  cairo_move_to(cr, x - extents.width, y);
-  cairo_show_text(cr, buffer);
+static void draw_panel_text(cairo_t *cr, double x, double y,
+                            const char *text, double size,
+                            TextAlignment alignment, unsigned int color) {
+  cairo_save(cr);
+  set_label_font(cr, size);
+  set_rgba(cr, color, 1.0);
+  draw_text(cr, x, y, text, alignment);
+  cairo_restore(cr);
+}
 
-  return (extents.x_advance);
+void draw_label(cairo_t *cr, double x, double y, const char *label,
+                unsigned int color) {
+  if (label[0] != '\0')
+    draw_panel_text(cr, x, y, label, DEFAULT_LABEL_FONT_SIZE, TEXT_LEFT, color);
+}
+
+void draw_units(cairo_t *cr, double x, double y, unit_type units,
+                unsigned int color) {
+  draw_panel_text(cr, x, y, str_from_unit_enum(units),
+                  DEFAULT_LABEL_FONT_SIZE - 4, TEXT_RIGHT, color);
+}
+
+void draw_scale_value(cairo_t *cr, double x, double y, double value,
+                      int max_chars, unsigned int color) {
+  char buffer[80];
+  snprintf(buffer, sizeof buffer, "%.0f", value);
+  double size = DEFAULT_LABEL_FONT_SIZE -
+                (strlen(buffer) > (size_t)max_chars ? 12 : 4);
+  draw_panel_text(cr, x, y, buffer, size, TEXT_RIGHT, color);
+}
+
+void set_digital_font(cairo_t *cr, double size) {
+  cairo_select_font_face(cr, "DSEG7Classic", CAIRO_FONT_SLANT_ITALIC,
+                         CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(cr, size);
 }
 
 #define BOX_HEIGHT_MARGIN 5
 #define BOX_WIDTH_MARGIN 5
 
-double show_text_right_justified(cairo_t *cr, int x, int y, char *buffer,
-                                 int width) {
+typedef struct {
+  double left, right, advance, height;
+  const char *ghost;
+} DigitalField;
 
-  cairo_text_extents_t ghost_extents;
-  cairo_text_extents_t buffer_extents;
-  char *ghost_chars[] = {"8", "88", "888", "8888", "88888", "888888"};
-
-  switch (width) {
-  case 6:
-  case 5:
-  case 4:
-  case 3:
-  case 2:
-  case 1:
-    cairo_text_extents(cr, ghost_chars[width - 1], &ghost_extents);
-    cairo_text_extents(cr, buffer, &buffer_extents);
-    break;
-
-  default:
-    fprintf(stderr, "unsupported width\n");
-    return (-1);
+static bool measure_digital_field(cairo_t *cr, double x, const char *text,
+                                  int digits, DigitalField *field) {
+  static const char *const ghosts[] = {"8", "88", "888", "8888", "88888", "888888"};
+  cairo_text_extents_t ghost, value;
+  if (digits < 1 || digits > 6) {
+    fprintf(stderr, "unsupported width %d\n", digits);
+    return false;
   }
-
-  double field_width = (buffer_extents.width < ghost_extents.width)
-                           ? ghost_extents.x_advance
-                           : buffer_extents.x_advance;
-  double right_margin = x + (field_width / 2.0);
-  double buffer_left_margin = right_margin - buffer_extents.x_advance;
-
-  cairo_move_to(cr, buffer_left_margin, y);
-  cairo_show_text(cr, buffer);
-
-  return (right_margin);
+  field->ghost = ghosts[digits - 1];
+  cairo_text_extents(cr, field->ghost, &ghost);
+  cairo_text_extents(cr, text, &value);
+  double width = value.width < ghost.width ? ghost.x_advance : value.x_advance;
+  field->left = x - width / 2.0;
+  field->right = x + width / 2.0;
+  field->advance = value.x_advance;
+  field->height = ghost.height;
+  return true;
 }
 
-int show_text_burn_in(cairo_t *cr, int x, int y, char *buffer, int width) {
-
-  cairo_text_extents_t ghost_extents;
-  cairo_text_extents_t buffer_extents;
-  char *ghost_chars[] = {"8", "88", "888", "8888", "88888", "888888"};
-
-  switch (width) {
-  case 6:
-  case 5:
-  case 4:
-  case 3:
-  case 2:
-  case 1:
-    cairo_text_extents(cr, ghost_chars[width - 1], &ghost_extents);
-    cairo_text_extents(cr, buffer, &buffer_extents);
-    break;
-
-  default:
-    fprintf(stderr, "unsupported width %d\n", width);
-    return (-1);
-  }
-
-  double field_width = (buffer_extents.width < ghost_extents.width)
-                           ? ghost_extents.x_advance
-                           : buffer_extents.x_advance;
-  double right_margin = x + (field_width / 2.0);
-  double left_margin = right_margin - field_width;
-
-  cairo_move_to(cr, left_margin, y);
-  cairo_show_text(cr, ghost_chars[width - 1]);
-
-  return (0);
+static void draw_field_text(cairo_t *cr, double y, const char *text,
+                            const DigitalField *field) {
+  cairo_move_to(cr, field->right - field->advance, y);
+  cairo_show_text(cr, text);
 }
 
-int show_text_box(cairo_t *cr, int x, int y, char *buffer, int width) {
+double draw_numeric_field(cairo_t *cr, double x, double y, const char *text,
+                                 int digits) {
+  DigitalField field;
+  if (!measure_digital_field(cr, x, text, digits, &field))
+    return -1;
+  draw_field_text(cr, y, text, &field);
+  return field.right;
+}
 
-  cairo_text_extents_t ghost_extents;
-  cairo_text_extents_t buffer_extents;
-  char *ghost_chars[] = {"8", "88", "888", "8888", "88888", "888888"};
+void draw_digital_value(cairo_t *cr, double x, double y, const char *text,
+                        double font_size, int digits, unsigned int color,
+                        bool burn_in, bool border) {
+  DigitalField field;
+  cairo_save(cr);
+  set_digital_font(cr, font_size);
+  if (measure_digital_field(cr, x, text, digits, &field)) {
+    set_rgba(cr, color, 1.0);
+    draw_field_text(cr, y, text, &field);
+    if (burn_in) {
+      set_rgba(cr, color, 0.14);
+      cairo_move_to(cr, field.left, y);
+      cairo_show_text(cr, field.ghost);
+    }
+    if (border) {
+      set_rgba(cr, color, 1.0);
+      rounded_rectangle(cr, field.left - BOX_WIDTH_MARGIN,
+                        y - field.height - BOX_HEIGHT_MARGIN,
+                        field.height + 2 * BOX_HEIGHT_MARGIN,
+                        field.right - field.left + 2 * BOX_WIDTH_MARGIN, 5.0);
+      cairo_stroke(cr);
+    }
+  }
+  cairo_restore(cr);
+}
 
-  switch (width) {
-  case 6:
-  case 5:
-  case 4:
-  case 3:
-  case 2:
-  case 1:
-    cairo_text_extents(cr, ghost_chars[width - 1], &ghost_extents);
-    cairo_text_extents(cr, buffer, &buffer_extents);
-    break;
+void draw_formatted_value(cairo_t *cr, double x, double y, double value,
+                          const char *format, double font_size,
+                          ValueLayout layout, unsigned int color,
+                          bool burn_in, bool border) {
+  char buffer[80];
+  snprintf(buffer, sizeof buffer, format, value);
+  int w = strlen(buffer);
+  int digits = w > 3 ? 4 : 3;
 
-  default:
-    fprintf(stderr, "unsupported width %d\n", width);
-    return (-1);
+  if (layout == VALUE_COMPACT && w > 3) {
+    font_size -= 10;
+    if (w == 4) {
+      digits = strchr(buffer, '.') ? 3 : 4;
+    } else {
+      if (strchr(buffer, '.'))
+        buffer[w - 1] = '\0';
+      if (strchr(buffer, '.'))
+        buffer[w - 2] = '\0';
+      digits = strlen(buffer);
+    }
   }
 
-  double field_width = (buffer_extents.width < ghost_extents.width)
-                           ? ghost_extents.x_advance
-                           : buffer_extents.x_advance;
-  double field_height = ghost_extents.height;
-  double right_margin = x + (field_width / 2.0);
-  double left_margin = right_margin - field_width;
-
-  rounded_rectangle(cr, left_margin - BOX_WIDTH_MARGIN,
-                    y - field_height - BOX_HEIGHT_MARGIN,
-                    field_height + (2 * BOX_HEIGHT_MARGIN),
-                    field_width + (2 * BOX_WIDTH_MARGIN), 5.0);
-  cairo_stroke(cr);
-  return (0);
+  draw_digital_value(cr, x, y, buffer, font_size, digits, color,
+                     burn_in, border);
 }
 
 void rounded_rectangle(cairo_t *cr, double x, double y, double height,
@@ -166,9 +190,18 @@ void rounded_rectangle(cairo_t *cr, double x, double y, double height,
 }
 
 void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
+  (void)width;
+  (void)height;
+  set_rgba(cr, p->background_color, 1.0);
+  cairo_paint(cr);
 }
 
-void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {}
+void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
+  if (!p->border)
+    return;
+  cairo_set_line_width(cr, 1.0);
+  set_rgba(cr, p->foreground_color, 1.0);
+  rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
+  cairo_stroke(cr);
+}
 
-void draw_panel_value(cairo_t *cr, const Panel *p, double value, double x,
-                      double y) {}

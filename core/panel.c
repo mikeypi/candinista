@@ -128,3 +128,26 @@ int get_fg_color(const Panel *g, const double value) {
 
   return (g->foreground_color);
 }
+
+/* Read a panel register and prepare its display value and color. */
+bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
+                      double *value, int *foreground_color) {
+  double raw;
+
+  if (index >= p->data_register_id_count || index >= RLAST - RZERO)
+    return false;
+
+  switch (register_read(p->data_register_ids[index], &raw)) {
+  case VALID:
+    *value = convert_units(raw, units);
+    *foreground_color = get_fg_color(p, *value);
+    return true;
+  case TIMEOUT:
+    *value = convert_units(raw, units);
+    *foreground_color = p->timeout_warn_color;
+    return true;
+  case STALE:
+  default:
+    return false;
+  }
+}

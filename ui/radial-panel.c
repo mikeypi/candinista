@@ -21,42 +21,16 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   RadialPanel *rp = *(RadialPanel **)user_data;
   assert(NULL != rp);
 
-  char buffer[80];
 
   double value;
 
   int foreground_color;
-  int background_color;
-  int register_state;
 
-  register_state = register_read(rp->base.data_register_ids[0], &value);
-  value = convert_units(value, rp->units);
-
-  switch (register_state) {
-  case VALID:
-    foreground_color = get_fg_color((Panel *)rp, value);
-    break;
-
-  case STALE:
-    /* see if this works out */
+  if (!panel_read_value(&rp->base, 0, rp->units, &value, &foreground_color))
     return;
 
-  case TIMEOUT:
-    foreground_color = rp->base.timeout_warn_color;
-    break;
-  }
-
-  background_color = rp->base.background_color;
-  set_rgba(cr, background_color, 1.0);
-  cairo_paint(cr);
-  set_rgba(cr, foreground_color, 1.0);
-
-  if (0 != rp->base.border) {
-    cairo_set_line_width(cr, 1.0);
-    set_rgba(cr, rp->base.foreground_color, 1.0);
-    rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
-    cairo_stroke(cr);
-  }
+  draw_panel_background(cr, &rp->base, width, height);
+  draw_panel_border(cr, &rp->base, width, height);
 
   set_rgba(cr, foreground_color, 1.0);
 
@@ -121,86 +95,18 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   /*
    * Draw labels and current value
    */
-  cairo_select_font_face(cr, "Orbitron", CAIRO_FONT_SLANT_NORMAL,
-                         CAIRO_FONT_WEIGHT_NORMAL);
-
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE - 4);
-  sprintf(buffer, "%s", str_from_unit_enum(rp->units));
-  show_text_left_justified(cr, 238 + XOFFSET, 85 + YOFFSET, buffer);
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-
-  // Print Maximum Value
-  sprintf(buffer, "%.0f", rp->max);
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE -
-                              ((3 < strlen(buffer) ? 12 : 4)));
-  show_text_left_justified(cr, 255 + XOFFSET, 248 + YOFFSET, buffer);
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-
-  // Print Minimum Value
-  sprintf(buffer, "%.0f", rp->min);
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE -
-                              ((2 < strlen(buffer) ? 12 : 4)));
-  show_text_left_justified(cr, 60 + XOFFSET, 165 + YOFFSET, buffer);
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-
-  // Print Label
-  if ('\0' != rp->label[0]) {
-    sprintf(buffer, "%s", rp->label);
-    show_text_unjustified(cr, 70 + XOFFSET, 210 + YOFFSET, buffer);
-    cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-  }
+  draw_units(cr, 238 + XOFFSET, 85 + YOFFSET, rp->units, foreground_color);
+  draw_scale_value(cr, 255 + XOFFSET, 248 + YOFFSET, rp->max, 3,
+                   foreground_color);
+  draw_scale_value(cr, 60 + XOFFSET, 165 + YOFFSET, rp->min, 2,
+                   foreground_color);
+  draw_label(cr, 70 + XOFFSET, 210 + YOFFSET, rp->label, foreground_color);
 
   cairo_set_line_width(cr, 1.0);
 
-  // Print value field and burn-in
-  cairo_select_font_face(cr, "DSEG7Classic", CAIRO_FONT_SLANT_ITALIC,
-                         CAIRO_FONT_WEIGHT_NORMAL);
-
-  sprintf(buffer, rp->output_format, value);
-
-  int w = strlen(buffer);
-  switch (w) {
-  case 0:
-  case 1:
-  case 2:
-  case 3:
-    cairo_set_font_size(cr, DEFAULT_VALUE_FONT_SIZE - 10);
-    show_text_right_justified(cr, width / 2.0, 160 + YOFFSET, buffer, 3);
-    set_rgba(cr, foreground_color, 0.14);
-    show_text_burn_in(cr, width / 2.0, 160 + YOFFSET, buffer, 3);
-    set_rgba(cr, foreground_color, 1.0);
-    show_text_box(cr, width / 2.0, 160 + YOFFSET, buffer, 3);
-    break;
-
-  case 4:
-    int z = (NULL == strchr(buffer, '.')) ? 4 : 3;
-    cairo_set_font_size(cr, DEFAULT_VALUE_FONT_SIZE - 20);
-    show_text_right_justified(cr, width / 2.0, 160 + YOFFSET, buffer, z);
-    set_rgba(cr, foreground_color, 0.14);
-    show_text_burn_in(cr, width / 2.0, 160 + YOFFSET, buffer, z);
-    set_rgba(cr, foreground_color, 1.0);
-    show_text_box(cr, width / 2.0, 160 + YOFFSET, buffer, z);
-    break;
-
-  default:
-    cairo_set_font_size(cr, DEFAULT_VALUE_FONT_SIZE - 20);
-
-    if (NULL != strchr(buffer, '.')) {
-      buffer[w - 1] = '\0';
-    }
-
-    if (NULL != strchr(buffer, '.')) {
-      buffer[w - 2] = '\0';
-    }
-
-    w = strlen(buffer);
-    show_text_right_justified(cr, width / 2.0, 160 + YOFFSET, buffer, w);
-    set_rgba(cr, foreground_color, 0.14);
-    show_text_burn_in(cr, width / 2.0, 160 + YOFFSET, buffer, w);
-    set_rgba(cr, foreground_color, 1.0);
-    show_text_box(cr, width / 2.0, 160 + YOFFSET, buffer, w);
-    break;
-  }
+  draw_formatted_value(cr, (int)(width / 2.0), 160 + YOFFSET, value,
+                       rp->output_format, DEFAULT_VALUE_FONT_SIZE - 10,
+                       VALUE_COMPACT, foreground_color, true, true);
 }
 
 static void print_radial_gauge_panel(FILE *fp, const Panel *g) {

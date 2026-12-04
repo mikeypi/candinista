@@ -20,83 +20,26 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   TextPanel *rp = *(TextPanel **)user_data;
   assert(NULL != rp);
 
-  char buffer[80];
   double value;
 
   int foreground_color;
-  int background_color;
-  int register_state;
 
-  register_state = register_read(rp->base.data_register_ids[0], &value);
-  value = convert_units(value, rp->units);
-
-  switch (register_state) {
-  case VALID:
-    foreground_color = get_fg_color((Panel *)rp, value);
-    break;
-
-  case STALE:
-    /* see if this works out */
+  if (!panel_read_value(&rp->base, 0, rp->units, &value, &foreground_color))
     return;
 
-  case TIMEOUT:
-    foreground_color = rp->base.timeout_warn_color;
-    break;
-  }
-
-  background_color = rp->base.background_color;
-  set_rgba(cr, background_color, 1.0);
-  cairo_paint(cr);
-
-  if (0 != rp->base.border) {
-    cairo_set_line_width(cr, 1.0);
-    set_rgba(cr, rp->base.foreground_color, 1.0);
-    rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
-    cairo_stroke(cr);
-  }
+  draw_panel_background(cr, &rp->base, width, height);
+  draw_panel_border(cr, &rp->base, width, height);
 
   /*
    * Draw labels and current value
    */
-  cairo_select_font_face(cr, "Orbitron", CAIRO_FONT_SLANT_NORMAL,
-                         CAIRO_FONT_WEIGHT_NORMAL);
+  draw_units(cr, 238 + XOFFSET + 40, 65 + YOFFSET, rp->units,
+             foreground_color);
+  draw_label(cr, 20 + XOFFSET, 10 + YOFFSET, rp->label, foreground_color);
 
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-  set_rgba(cr, foreground_color, 1.0);
-
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE - 4);
-  sprintf(buffer, "%s", str_from_unit_enum(rp->units));
-  show_text_left_justified(cr, 238 + XOFFSET + 40, 65 + YOFFSET, buffer);
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-
-  // Print Label
-  if ('\0' != rp->label[0]) {
-    sprintf(buffer, "%s", rp->label);
-    show_text_unjustified(cr, 20 + XOFFSET, 10 + YOFFSET, buffer);
-    cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-  }
-
-  // Print value field and burn-in
-
-  cairo_select_font_face(cr, "DSEG7Classic", CAIRO_FONT_SLANT_ITALIC,
-                         CAIRO_FONT_WEIGHT_NORMAL);
-
-  cairo_set_font_size(cr, DEFAULT_VALUE_FONT_SIZE + 20);
-  sprintf(buffer, rp->output_format, value);
-
-  if (3 < strlen(buffer)) {
-    show_text_right_justified(cr, width / 2.0 - 20, 180 + YOFFSET, buffer, 4);
-    set_rgba(cr, foreground_color, 0.14);
-    //    show_text_burn_in (cr, width / 2.0, 160 + YOFFSET, buffer, 4);
-    //    set_rgba (cr, foreground_color, 1.0);
-    //    show_text_box (cr, width / 2.0, 160 + YOFFSET, buffer, 4);
-  } else {
-    show_text_right_justified(cr, width / 2.0 - 20, 180 + YOFFSET, buffer, 3);
-    set_rgba(cr, foreground_color, 0.14);
-    //  show_text_burn_in (cr, width / 2.0, 160 + YOFFSET, buffer, 3);
-    //    set_rgba (cr, foreground_color, 1.0);
-    //    show_text_box (cr, width / 2.0, 160 + YOFFSET, buffer, 3);
-  }
+  draw_formatted_value(cr, (int)(width / 2.0 - 20), 180 + YOFFSET, value,
+                       rp->output_format, DEFAULT_VALUE_FONT_SIZE + 20,
+                       VALUE_STANDARD, foreground_color, false, false);
 }
 
 void print_text_panel(FILE *fp, const Panel *g) {

@@ -53,17 +53,14 @@ void draw_info_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   /*
    * Draw labels and current value
    */
-  cairo_select_font_face(cr, "Orbitron", CAIRO_FONT_SLANT_NORMAL,
-                         CAIRO_FONT_WEIGHT_NORMAL);
-
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE - 12);
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 12);
   set_rgba(cr, foreground_color, 1.0);
 
   time_t timer = time(NULL);
   sprintf(buffer, "%s", ctime(&timer));
   /* the string returned by ctime ends with a newline. This fixes that. */
   buffer[strlen(buffer) - 1] = '\0';
-  show_text_unjustified(cr, 20 + XOFFSET, 5 + YOFFSET, buffer);
+  draw_text(cr, (int)(20 + XOFFSET), (int)(5 + YOFFSET), buffer, TEXT_LEFT);
 
   FILE *f = fopen("/proc/loadavg", "r");
   double a, b, c;
@@ -73,7 +70,7 @@ void draw_info_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
     fclose(f);
   }
 
-  show_text_unjustified(cr, 20 + XOFFSET, 28 + YOFFSET, buffer);
+  draw_text(cr, (int)(20 + XOFFSET), (int)(28 + YOFFSET), buffer, TEXT_LEFT);
 
   f = fopen("/sys/class/thermal/thermal_zone0/temp", "r");
   int temp;
@@ -81,7 +78,7 @@ void draw_info_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   fclose(f);
 
   sprintf(buffer, "CPU temp: %.1f°C", temp / 1000.0);
-  show_text_unjustified(cr, 20 + XOFFSET, 51 + YOFFSET, buffer);
+  draw_text(cr, (int)(20 + XOFFSET), (int)(51 + YOFFSET), buffer, TEXT_LEFT);
 }
 
 void print_info_panel(FILE *fp, const Panel *g) {

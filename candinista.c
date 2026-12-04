@@ -107,6 +107,10 @@ process_can_frame (struct can_frame* frame)
         return (FALSE);
     }
     
+    unsigned int ids[RLAST];
+    double values[RLAST];
+    unsigned int count = 0;
+
     while ((s < cfg -> sensors + cfg -> sensor_count)) {
 
         if (s -> can_id != can_id) {
@@ -118,8 +122,7 @@ process_can_frame (struct can_frame* frame)
             int m = s -> multiplexer_offset;
             
             if (m < 0 || m >= frame -> len) {
-                s++;
-                continue;
+                return FALSE;
             }
 
             if (frame -> data[m] != s -> multiplexer_value) {
@@ -137,8 +140,7 @@ process_can_frame (struct can_frame* frame)
                 stderr,
                 "Unsupported CAN BUS field width %d or offset %d for CAN ID %x\n",
                 width, offset, s -> can_id);
-            s++;
-            continue;
+            return FALSE;
         }
     
         uint32_t x = 0;
@@ -176,11 +178,24 @@ process_can_frame (struct can_frame* frame)
         value *= sensor_get_scale (s);
         value += sensor_get_offset (s);
 
-        register_write(s -> data_register_id, value);
+        if (s -> data_register_id >= RLAST)
+            return FALSE;
+
+        {
+            unsigned int i;
+            for (i = 0; i < count; i++) {
+                if (ids[i] == s -> data_register_id)
+                    break;
+            }
+            if (i == count)
+                ids[count++] = s -> data_register_id;
+            values[i] = value;
+        }
 
         s++;
     }
 
+    register_write_group(ids, count, values);
     return TRUE;
 }
 

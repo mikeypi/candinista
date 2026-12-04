@@ -36,12 +36,22 @@ extern void draw_cairo_bargraph_panel(GtkDrawingArea *, cairo_t *, int, int,
 extern void set_rgba_for_burn_in(cairo_t *, warning_level);
 extern void set_rgba_for_foreground(cairo_t *, warning_level);
 extern void set_rgba_for_background(cairo_t *);
-extern double show_text_unjustified(cairo_t *, int, int, char *);
-extern double show_text_left_justified(cairo_t *, int, int, char *);
-extern double show_text_right_justified(cairo_t *, int, int, char *, int);
-extern int show_text_burn_in(cairo_t *cr, int x, int y, char *buffer,
-                             int width);
-extern int show_text_box(cairo_t *cr, int x, int y, char *buffer, int width);
+typedef enum { TEXT_LEFT, TEXT_CENTER, TEXT_RIGHT } TextAlignment;
+extern void draw_text(cairo_t *, double, double, const char *, TextAlignment);
+extern void set_label_font(cairo_t *, double);
+extern void draw_label(cairo_t *, double, double, const char *, unsigned int);
+extern void draw_units(cairo_t *, double, double, unit_type, unsigned int);
+extern void draw_scale_value(cairo_t *, double, double, double, int,
+                             unsigned int);
+extern void set_digital_font(cairo_t *, double);
+extern double draw_numeric_field(cairo_t *, double, double, const char *, int);
+extern void draw_digital_value(cairo_t *, double, double, const char *,
+                               double, int, unsigned int, bool, bool);
+
+typedef enum { VALUE_STANDARD, VALUE_COMPACT } ValueLayout;
+extern void draw_formatted_value(cairo_t *, double, double, double,
+                                 const char *, double, ValueLayout,
+                                 unsigned int, bool, bool);
 
 extern void rounded_rectangle(cairo_t *, double, double, double, double,
                               double);
@@ -54,6 +64,4 @@ extern void draw_panel_background(cairo_t *cr, const Panel *p, int width,
 extern void draw_panel_border(cairo_t *cr, const Panel *p, int width,
                               int height);
 
-extern void draw_panel_value(cairo_t *cr, const Panel *p, double value,
-                             double x, double y);
 #endif

@@ -171,6 +171,7 @@ sensors:
     can_id: 0x400
     can_data_offset: 0
     can_data_width: 4
+    signed: true
     scale: 0.0000001
     register: 18
 
@@ -178,6 +179,7 @@ sensors:
     can_id: 0x400
     can_data_offset: 4
     can_data_width: 4
+    signed: true
     scale: 0.0000001
     register: 19
 
