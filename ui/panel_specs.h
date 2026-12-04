@@ -17,6 +17,7 @@ typedef struct {
   unit_type units;
   char label[80];
   char output_format[80];
+  PanelValue sample;
   double min;
   double max;
   double radius;
@@ -43,6 +44,7 @@ typedef struct {
   unit_type units;
   char label[80];
   char output_format[80];
+  PanelValue sample;
   double min;
   double max;
   double bargraph_origin_x;
@@ -59,25 +61,43 @@ typedef struct {
   unit_type units;
   char label[80];
   char output_format[80];
+  PanelValue sample;
 } TextPanel;
 
 /* concrete type */
 typedef struct {
   Panel base;
   unit_type units;
+  gint64 next_update;
+  char lines[3][80];
 } InfoPanel;
 
 /* concrete type */
 typedef struct {
   Panel base;
   unit_type units;
+  PanelValue samples[17];
+  PanelRevision groups[5];
+  char local_time[80];
+  int time_color;
+  bool time_available;
 } GPSPanel;
 
 /* concrete type */
 typedef struct {
+  double pressure;
+  double temperature;
+  double battery_voltage;
+  int color;
+  bool available;
+} TPMSSample;
+
+typedef struct {
   Panel base;
   unit_type pressure_units;
   unit_type temperature_units;
+  TPMSSample samples[4];
+  PanelRevision groups[4];
 } TPMSPanel;
 
 #endif

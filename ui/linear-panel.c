@@ -15,6 +15,11 @@
 #include "panel_specs.h"
 #include "units.h"
 
+static bool linear_update(Panel *p) {
+  LinearPanel *rp = (LinearPanel *)p;
+  return panel_update_value(p, rp->units, &rp->sample);
+}
+
 void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
                              int height, gpointer user_data) {
   (void)area;
@@ -22,12 +27,11 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   assert(NULL != rp);
 
   int i;
-  double value;
-
-  int foreground_color;
-
-  if (!panel_read_value(&rp->base, 0, rp->units, &value, &foreground_color))
+  if (!rp->sample.available)
     return;
+
+  double value = rp->sample.value;
+  int foreground_color = rp->sample.color;
 
   draw_panel_background(cr, &rp->base, width, height);
   draw_panel_border(cr, &rp->base, width, height);
@@ -138,6 +142,7 @@ static void linear_finalize(Panel *p) {
 static const struct PanelVTable linear_vtable = {
     .set_parameter = linear_set_parameter,
     .finalize = linear_finalize,
+    .update = linear_update,
     .draw = draw_linear_gauge_panel,
     .print = (void (*)(FILE *, const Panel *))print_linear_panel,
 };

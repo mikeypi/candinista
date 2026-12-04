@@ -14,6 +14,7 @@ typedef struct {
   gint64 last_update;
   bool valid;
   gint64 timeout;
+  guint64 revision;
 } data_register;
 
 extern data_register data_register_file[RLAST - RZERO];
@@ -26,6 +27,9 @@ extern void register_write_group(const unsigned int *ids, unsigned int count,
  * invalidated. VALID and TIMEOUT supply values; STALE leaves them unchanged. */
 extern register_state register_read_group(const unsigned int *ids,
                                           unsigned int count, double *values);
+/* Revision and state are sampled under the same lock as values. */
+extern register_state register_read_group_revision(const unsigned int *ids,
+    unsigned int count, double *values, guint64 *revision);
 extern void register_write(unsigned int id, double value);
 /* VALID and TIMEOUT supply a value; STALE leaves result unchanged. */
 extern register_state register_read(unsigned int id, double *result);

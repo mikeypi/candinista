@@ -369,6 +369,7 @@ on_pressed (GtkGestureClick* gesture,
 
     if (NULL != p) {
         ctx -> caller_panel = p;
+        panel_update (*p);
 
         gtk_drawing_area_set_draw_func (
             ctx -> drawing_area,
@@ -392,7 +393,11 @@ static gboolean tick_callback(GtkWidget *widget, GdkFrameClock *frame_clock,
          child = gtk_widget_get_next_sibling (child)) {
 
         if (GTK_IS_DRAWING_AREA (child)) {
-            gtk_widget_queue_draw (child);
+            PanelContext* ctx = g_object_get_data (G_OBJECT (child),
+                                                  "panel-context");
+            if (ctx && ctx -> caller_panel && *ctx -> caller_panel &&
+                panel_update (*ctx -> caller_panel))
+                gtk_widget_queue_draw (child);
         }
     }
 
@@ -459,6 +464,7 @@ activate (GtkApplication* app,
             ctx,
             g_free);
 
+        panel_update (*p);
         gtk_drawing_area_set_draw_func (
             drawing_area,
             (*p) -> vtable -> draw,

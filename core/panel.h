@@ -39,8 +39,23 @@ typedef struct Panel Panel;
 
 /* Only used to create panels */
 
+typedef struct {
+  double value;
+  int color;
+  bool available;
+  guint64 revision;
+  register_state state;
+} PanelValue;
+
+typedef struct {
+  guint64 revision;
+  register_state state;
+  bool initialized;
+} PanelRevision;
+
 struct PanelVTable {
   GtkDrawingAreaDrawFunc draw;
+  bool (*update)(Panel *p);
   void (*print)(FILE *fp, const Panel *g);
   bool (*set_parameter)(Panel *p, const char *key, const char *value);
   void (*finalize)(Panel *p);
@@ -78,6 +93,9 @@ Panel *create_gps_panel(void);
 Panel *create_text_panel(void);
 Panel *panel_create(panel_type type);
 void panel_finalize(Panel *p);
+bool panel_update(Panel *p);
+bool panel_revision_changed(PanelRevision *previous, guint64 revision, register_state state);
+bool panel_update_value(const Panel *p, unit_type units, PanelValue *sample);
 
 /* base functions (work for all panel types) */
 static inline int panel_get_column_index(const Panel *g) {

@@ -151,3 +151,33 @@ bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
     return false;
   }
 }
+
+bool panel_update(Panel *p) {
+  return !p->vtable->update || p->vtable->update(p);
+}
+
+bool panel_revision_changed(PanelRevision *previous, guint64 revision,
+                            register_state state) {
+  bool changed = !previous->initialized || previous->revision != revision ||
+                 previous->state != state;
+  *previous = (PanelRevision){revision, state, true};
+  return changed;
+}
+
+bool panel_update_value(const Panel *p, unit_type units, PanelValue *sample) {
+  double raw;
+  guint64 revision = 0;
+  register_state state = STALE;
+  if (p->data_register_id_count)
+    state = register_read_group_revision(p->data_register_ids, 1, &raw, &revision);
+  if (sample->revision == revision && sample->state == state)
+    return false;
+  sample->revision = revision;
+  sample->state = state;
+  sample->available = state != STALE;
+  if (sample->available) {
+    sample->value = convert_units(raw, units);
+    sample->color = state == TIMEOUT ? p->timeout_warn_color : get_fg_color(p, sample->value);
+  }
+  return true;
+}

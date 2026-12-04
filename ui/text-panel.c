@@ -14,18 +14,22 @@
 #include "panel_specs.h"
 #include "units.h"
 
+static bool text_update(Panel *p) {
+  TextPanel *rp = (TextPanel *)p;
+  return panel_update_value(p, rp->units, &rp->sample);
+}
+
 void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
                      gpointer user_data) {
   (void)area;
   TextPanel *rp = *(TextPanel **)user_data;
   assert(NULL != rp);
 
-  double value;
-
-  int foreground_color;
-
-  if (!panel_read_value(&rp->base, 0, rp->units, &value, &foreground_color))
+  if (!rp->sample.available)
     return;
+
+  double value = rp->sample.value;
+  int foreground_color = rp->sample.color;
 
   draw_panel_background(cr, &rp->base, width, height);
   draw_panel_border(cr, &rp->base, width, height);
@@ -69,6 +73,7 @@ static bool text_set_parameter(Panel *p, const char *key, const char *value) {
 
 static const struct PanelVTable text_vtable = {
     .set_parameter = text_set_parameter,
+    .update = text_update,
     .draw = draw_text_panel,
     .print = (void (*)(FILE *, const Panel *))print_text_panel,
 };

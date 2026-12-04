@@ -1,4 +1,7 @@
 #include "registers.h"
+#include <math.h>
+
+static guint64 next_revision;
 
 static GMutex register_mutex;
 
@@ -15,8 +18,18 @@ void register_write_group(const unsigned int *ids, unsigned int count,
 
   g_mutex_lock(&register_mutex);
   gint64 now = g_get_monotonic_time();
+  guint64 revision = data_register_file[ids[0]].revision;
+  for (unsigned int i = 0; i < count; i++) {
+    const data_register *r = &data_register_file[ids[i]];
+    if (!r->valid || r->revision != revision ||
+        (r->value != values[i] && !(isnan(r->value) && isnan(values[i])))) {
+      revision = ++next_revision;
+      break;
+    }
+  }
   for (unsigned int i = 0; i < count; i++) {
     data_register *r = &data_register_file[ids[i]];
+    r->revision = revision;
     r->value = values[i];
     r->valid = true;
     r->last_update = now;
@@ -28,8 +41,10 @@ void register_write(unsigned int id, double value) {
   register_write_group(&id, 1, &value);
 }
 
-register_state register_read_group(const unsigned int *ids, unsigned int count,
-                                   double *values) {
+register_state register_read_group_revision(const unsigned int *ids, unsigned int count,
+                                   double *values, guint64 *revision) {
+  if (revision)
+    *revision = 0;
   if (!count)
     return STALE;
 
@@ -44,6 +59,8 @@ register_state register_read_group(const unsigned int *ids, unsigned int count,
   if (!first->valid)
     goto done;
 
+  if (revision)
+    *revision = first->revision;
   state = VALID;
   if (first->timeout > 0 &&
       g_get_monotonic_time() - first->last_update > first->timeout)
@@ -55,6 +72,11 @@ register_state register_read_group(const unsigned int *ids, unsigned int count,
 done:
   g_mutex_unlock(&register_mutex);
   return state;
+}
+
+register_state register_read_group(const unsigned int *ids, unsigned int count,
+                                   double *values) {
+  return register_read_group_revision(ids, count, values, NULL);
 }
 
 register_state register_read(unsigned int id, double *result) {

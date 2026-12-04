@@ -29,30 +29,45 @@
 #define HALTECH_TPMS_TEMPERATURE_REAR_RIGHT_REGISTER 10
 #define HALTECH_TPMS_BATTERY_VOLTAGE_REAR_RIGHT_REGISTER 11
 
-void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
-                         int pressure_register, int temperature_register,
-                         int battery_voltage_register, int panel_number,
-                         bool top, bool right) {
+static bool tpms_update(Panel *p) {
+  TPMSPanel *rp = (TPMSPanel *)p;
+  bool changed = false;
+  for (unsigned int i = 0; i < 4; i++) {
+    TPMSSample *sample = &rp->samples[i];
+    unsigned int start = i * 3;
+    if (p->data_register_id_count < start + 3)
+      continue;
+    double values[3];
+    guint64 revision;
+    register_state state = register_read_group_revision(p->data_register_ids + start, 3, values, &revision);
+    if (!panel_revision_changed(&rp->groups[i], revision, state))
+      continue;
+    changed = true;
+    sample->available = false;
+    if (state == STALE)
+      continue;
+    sample->pressure = convert_units(values[0], rp->pressure_units);
+    sample->temperature = convert_units(values[1], rp->temperature_units);
+    sample->battery_voltage = values[2];
+    sample->color = state == TIMEOUT ? p->timeout_warn_color
+                                     : get_fg_color(p, sample->pressure);
+    sample->available = true;
+  }
+  return changed;
+}
+
+static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
+                                int panel_number, bool top, bool right) {
   double xx;
   double yy;
   char abuf[80];
   char bbuf[80];
-
-  if (rp->base.data_register_id_count <= (unsigned int)battery_voltage_register)
+  const TPMSSample *sample = &rp->samples[panel_number];
+  if (!sample->available)
     return;
-
-  unsigned int ids[] = {rp->base.data_register_ids[pressure_register],
-                        rp->base.data_register_ids[temperature_register],
-                        rp->base.data_register_ids[battery_voltage_register]};
-  double values[3];
-  register_state state = register_read_group(ids, 3, values);
-  if (state == STALE)
-    return;
-
-  double pressure = convert_units(values[0], rp->pressure_units);
-  double temperature = convert_units(values[1], rp->temperature_units);
-  int foreground_color = state == TIMEOUT ? rp->base.timeout_warn_color
-                                          : get_fg_color(&rp->base, pressure);
+  double pressure = sample->pressure;
+  double temperature = sample->temperature;
+  int foreground_color = sample->color;
 
   set_rgba(cr, foreground_color, 1.0);
 
@@ -131,30 +146,22 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
 
   x = 5.0;
   y = 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, HALTECH_TPMS_PRESSURE_FRONT_LEFT_REGISTER,
-                      HALTECH_TPMS_TEMPERATURE_FRONT_LEFT_REGISTER,
-                      HALTECH_TPMS_BATTERY_VOLTAGE_FRONT_LEFT_REGISTER, 0, true,
+  draw_tpms_sub_panel(cr, rp, x, y, 0, true,
                       false);
 
   x = width / 2.0 + 5.0;
   y = 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, HALTECH_TPMS_PRESSURE_FRONT_RIGHT_REGISTER,
-                      HALTECH_TPMS_TEMPERATURE_FRONT_RIGHT_REGISTER,
-                      HALTECH_TPMS_BATTERY_VOLTAGE_FRONT_RIGHT_REGISTER, 1,
+  draw_tpms_sub_panel(cr, rp, x, y, 1,
                       true, true);
 
   x = 5.0;
   y = height / 2.0 + 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, HALTECH_TPMS_PRESSURE_REAR_LEFT_REGISTER,
-                      HALTECH_TPMS_TEMPERATURE_REAR_LEFT_REGISTER,
-                      HALTECH_TPMS_BATTERY_VOLTAGE_REAR_LEFT_REGISTER, 2, false,
+  draw_tpms_sub_panel(cr, rp, x, y, 2, false,
                       false);
 
   x = width / 2.0 + 5.0;
   y = height / 2.0 + 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, HALTECH_TPMS_PRESSURE_REAR_RIGHT_REGISTER,
-                      HALTECH_TPMS_TEMPERATURE_REAR_RIGHT_REGISTER,
-                      HALTECH_TPMS_BATTERY_VOLTAGE_REAR_RIGHT_REGISTER, 3,
+  draw_tpms_sub_panel(cr, rp, x, y, 3,
                       false, true);
 
   cairo_stroke(cr);
@@ -181,9 +188,10 @@ static bool tpms_set_parameter(Panel *p, const char *key, const char *value) {
   return false;
 }
 
-static const struct PanelVTable linear_vtable = {
+static const struct PanelVTable tpms_vtable = {
     .set_parameter = tpms_set_parameter,
     .draw = draw_tpms_panel,
+    .update = tpms_update,
     .print = (void (*)(FILE *fp, const Panel *))print_tpms_panel,
 };
 
@@ -191,7 +199,7 @@ Panel *create_tpms_panel(void) {
   TPMSPanel *lg = calloc(1, sizeof *lg);
   if (!lg)
     return NULL;
-  lg->base.vtable = &linear_vtable;
+  lg->base.vtable = &tpms_vtable;
   lg->pressure_units = UNKNOWN_UNIT;
   lg->temperature_units = UNKNOWN_UNIT;
   return &lg->base;

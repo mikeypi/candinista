@@ -15,6 +15,11 @@
 #define XOFFSET 0
 #define YOFFSET 10
 
+static bool radial_update(Panel *p) {
+  RadialPanel *rp = (RadialPanel *)p;
+  return panel_update_value(p, rp->units, &rp->sample);
+}
+
 void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
                              int height, gpointer user_data) {
   (void)area;
@@ -22,12 +27,11 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   assert(NULL != rp);
 
 
-  double value;
-
-  int foreground_color;
-
-  if (!panel_read_value(&rp->base, 0, rp->units, &value, &foreground_color))
+  if (!rp->sample.available)
     return;
+
+  double value = rp->sample.value;
+  int foreground_color = rp->sample.color;
 
   draw_panel_background(cr, &rp->base, width, height);
   draw_panel_border(cr, &rp->base, width, height);
@@ -177,6 +181,7 @@ static void radial_finalize(Panel *p) {
 static const struct PanelVTable radial_vtable = {
     .set_parameter = radial_set_parameter,
     .finalize = radial_finalize,
+    .update = radial_update,
     .draw = draw_radial_gauge_panel,
     .print = (void (*)(FILE *, const struct Panel *))print_radial_gauge_panel,
 };
