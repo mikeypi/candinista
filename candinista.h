@@ -1,5 +1,7 @@
 #ifndef CANDINISTA_H
 #define CANDINISTA_H
+#include <types.h>
+#include <stdbool.h>
 
 /*
  * Copyright (c) 2024, Joseph Hollinger
@@ -35,6 +37,8 @@
 extern int data_logging;
 
 /* interpolation stuff */
+extern bool interpolation_validate(const double *x, size_t count);
+
 extern void interpolation_array_sort(double *x_values, double *y_values,
                                      int number_of_interpolation_points);
 

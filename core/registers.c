@@ -21,18 +21,18 @@ void register_write_group(const unsigned int *ids, unsigned int count,
   guint64 revision = data_register_file[ids[0]].revision;
   for (unsigned int i = 0; i < count; i++) {
     const data_register *r = &data_register_file[ids[i]];
-    if (!r->valid || r->revision != revision ||
-        (r->value != values[i] && !(isnan(r->value) && isnan(values[i])))) {
+    if (!r -> valid || r -> revision != revision ||
+        (r -> value != values[i] && !(isnan(r -> value) && isnan(values[i])))) {
       revision = ++next_revision;
       break;
     }
   }
   for (unsigned int i = 0; i < count; i++) {
     data_register *r = &data_register_file[ids[i]];
-    r->revision = revision;
-    r->value = values[i];
-    r->valid = true;
-    r->last_update = now;
+    r -> revision = revision;
+    r -> value = values[i];
+    r -> valid = true;
+    r -> last_update = now;
   }
   g_mutex_unlock(&register_mutex);
 }
@@ -56,14 +56,14 @@ register_state register_read_group_revision(const unsigned int *ids, unsigned in
   }
 
   const data_register *first = &data_register_file[ids[0]];
-  if (!first->valid)
+  if (!first -> valid)
     goto done;
 
   if (revision)
-    *revision = first->revision;
+    *revision = first -> revision;
   state = VALID;
-  if (first->timeout > 0 &&
-      g_get_monotonic_time() - first->last_update > first->timeout)
+  if (first -> timeout > 0 &&
+      g_get_monotonic_time() - first -> last_update > first -> timeout)
     state = TIMEOUT;
 
   for (unsigned int i = 0; i < count; i++)
@@ -84,7 +84,8 @@ register_state register_read(unsigned int id, double *result) {
 }
 
 void register_set_timeout(unsigned int id, gint64 timeout) {
-
+  if (id >= RLAST)
+    return;
   g_mutex_lock(&register_mutex);
   data_register_file[id].timeout = timeout;
   g_mutex_unlock(&register_mutex);

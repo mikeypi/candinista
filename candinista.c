@@ -114,8 +114,7 @@ process_can_frame (struct can_frame* frame)
     while ((s < cfg -> sensors + cfg -> sensor_count)) {
 
         if (s -> can_id != can_id) {
-            s++;
-            continue;
+            break;
         }
 
         if (s -> multiplexed) {

@@ -33,6 +33,27 @@
 #include <linux/can.h>
 #include <math.h>
 
+bool interpolation_validate(const double *x,
+                                   size_t count) {
+    if (!x || count < 2)
+        return false;
+
+    bool ascending = x[1] > x[0];
+
+    for (size_t i = 1; i < count; i++) {
+        if (ascending) {
+            if (!(x[i] > x[i - 1]))
+                return false;
+        } else {
+            if (!(x[i] < x[i - 1]))
+                return false;
+        }
+    }
+
+    return true;
+}
+
+
 /*
  * In general, sensor specification provide reading/value pairs so that the
  * values are in ascending order. This routine allows the sensor_descriptor

@@ -34,24 +34,24 @@
 /* Safe scalar value from a node (returns "" if node is wrong type). */
 static const char *node_str(yaml_document_t *doc, yaml_node_t *n) {
   (void)doc;
-  if (!n || n->type != YAML_SCALAR_NODE)
+  if (!n || n -> type != YAML_SCALAR_NODE)
     return "";
-  return (const char *)n->data.scalar.value;
+  return (const char *)n -> data.scalar.value;
 }
 
 /* Look up a key in a YAML_MAPPING_NODE; returns the value node or NULL. */
 static yaml_node_t *mapping_lookup(yaml_document_t *doc, yaml_node_t *map,
                                    const char *key) {
-  if (!map || map->type != YAML_MAPPING_NODE)
+  if (!map || map -> type != YAML_MAPPING_NODE)
     return NULL;
 
   yaml_node_pair_t *pair;
-  for (pair = map->data.mapping.pairs.start; pair < map->data.mapping.pairs.top;
+  for (pair = map -> data.mapping.pairs.start; pair < map -> data.mapping.pairs.top;
        pair++) {
-    yaml_node_t *k = yaml_document_get_node(doc, pair->key);
-    if (k && k->type == YAML_SCALAR_NODE) {
-      if (0 == strcmp((const char *)k->data.scalar.value, key))
-        return yaml_document_get_node(doc, pair->value);
+    yaml_node_t *k = yaml_document_get_node(doc, pair -> key);
+    if (k && k -> type == YAML_SCALAR_NODE) {
+      if (0 == strcmp((const char *)k -> data.scalar.value, key))
+        return yaml_document_get_node(doc, pair -> value);
     }
   }
   return NULL;
@@ -63,11 +63,11 @@ static int read_double_sequence(yaml_document_t *doc, yaml_node_t *seq,
   *out = NULL;
   *count = 0;
 
-  if (!seq || seq->type != YAML_SEQUENCE_NODE)
+  if (!seq || seq -> type != YAML_SEQUENCE_NODE)
     return 0;
 
   size_t n =
-      (size_t)(seq->data.sequence.items.top - seq->data.sequence.items.start);
+      (size_t)(seq -> data.sequence.items.top - seq -> data.sequence.items.start);
   if (n == 0)
     return 1;
 
@@ -76,8 +76,8 @@ static int read_double_sequence(yaml_document_t *doc, yaml_node_t *seq,
     return 0;
 
   yaml_node_item_t *item;
-  for (item = seq->data.sequence.items.start;
-       item < seq->data.sequence.items.top; item++) {
+  for (item = seq -> data.sequence.items.start;
+       item < seq -> data.sequence.items.top; item++) {
     yaml_node_t *v = yaml_document_get_node(doc, *item);
     (*out)[(*count)++] = atof(node_str(doc, v));
   }
@@ -88,8 +88,8 @@ static int read_double_sequence(yaml_document_t *doc, yaml_node_t *seq,
 static int read_unsigned_sequence(yaml_document_t *doc, yaml_node_t *seq,
                                   unsigned int *out, unsigned *count) {
   yaml_node_item_t *item;
-  for (item = seq->data.sequence.items.start;
-       item < seq->data.sequence.items.top; item++) {
+  for (item = seq -> data.sequence.items.start;
+       item < seq -> data.sequence.items.top; item++) {
     yaml_node_t *v = yaml_document_get_node(doc, *item);
     (out)[(*count)++] = atoi(node_str(doc, v));
   }
@@ -143,61 +143,65 @@ static int parse_sensor(yaml_document_t *doc, yaml_node_t *map, Sensor *st) {
   gint64 timeout = 0;
 
   memset(st, 0, sizeof *st);
-  st->scale = NAN;
-  st->offset = NAN;
+  st -> scale = NAN;
+  st -> offset = NAN;
 
-  if (!map || map->type != YAML_MAPPING_NODE)
+  if (!map || map -> type != YAML_MAPPING_NODE)
     return 0;
 
   yaml_node_pair_t *pair;
-  for (pair = map->data.mapping.pairs.start; pair < map->data.mapping.pairs.top;
+  for (pair = map -> data.mapping.pairs.start; pair < map -> data.mapping.pairs.top;
        pair++) {
-    yaml_node_t *kn = yaml_document_get_node(doc, pair->key);
-    yaml_node_t *vn = yaml_document_get_node(doc, pair->value);
+    yaml_node_t *kn = yaml_document_get_node(doc, pair -> key);
+    yaml_node_t *vn = yaml_document_get_node(doc, pair -> value);
     const char *k = node_str(doc, kn);
     const char *v = node_str(doc, vn); /* empty for sequences */
 
     if (0 == strcmp(k, "name")) {
-      st->name = strdup(v);
+      st -> name = strdup(v);
     } else if (0 == strcmp(k, "can_data_offset")) {
-      st->can_data_offset = atoi(v);
+      st -> can_data_offset = atoi(v);
     } else if (0 == strcmp(k, "can_data_width")) {
-      st->can_data_width = atoi(v);
+      st -> can_data_width = atoi(v);
     } else if (0 == strcmp(k, "can_id")) {
-      st->can_id = strtol(v, NULL, 16);
+      st -> can_id = strtol(v, NULL, 16);
     } else if (0 == strcmp(k, "scale")) {
-      st->scale = atof(v);
+      st -> scale = atof(v);
     } else if (0 == strcmp(k, "offset")) {
-      st->offset = atof(v);
+      st -> offset = atof(v);
     } else if (0 == strcmp(k, "register")) {
-      st->data_register_id = atoi(v);
+      st -> data_register_id = atoi(v);
     } else if (0 == strcmp(k, "signed")) {
-      st->is_signed = parse_bool(v);
+      st -> is_signed = parse_bool(v);
     } else if (0 == strcmp(k, "multiplexed")) {
-      st->multiplexed = parse_bool(v);
+      st -> multiplexed = parse_bool(v);
     } else if (0 == strcmp(k, "multiplexer_value")) {
-      st->multiplexer_value = atoi(v);
+      st -> multiplexer_value = atoi(v);
     } else if (0 == strcmp(k, "multiplexer_offset")) {
-      st->multiplexer_offset = atoi(v);
+      st -> multiplexer_offset = atoi(v);
     } else if (0 == strcmp(k, "timeout")) {
       timeout = g_ascii_strtoll(v, NULL, 10);
     } else if (0 == strcmp(k, "little_endian")) {
-      st->little_endian = parse_bool(v);
+      st -> little_endian = parse_bool(v);
     }
 
     else if (0 == strcmp(k, "x_values")) {
-      read_double_sequence(doc, vn, &st->x_values, &st->n_values);
+      read_double_sequence(doc, vn, &st -> x_values, &st -> n_values);
     } else if (0 == strcmp(k, "y_values")) {
       size_t dummy;
-      read_double_sequence(doc, vn, &st->y_values, &dummy);
+      read_double_sequence(doc, vn, &st -> y_values, &dummy);
+      if (dummy != st -> n_values) {
+          fprintf(stderr, "Bad interpolation array for can_id %s\n", st -> name);
+        return 0;
+      }
     } else {
       fprintf(stderr, "unknown sensor key '%s' — ignored\n", k);
     }
   }
 
-  register_set_timeout(st->data_register_id, timeout);
-  st->scale = isnan(st->scale) ? 1 : st->scale;
-  st->offset = isnan(st->offset) ? 0 : st->offset;
+  register_set_timeout(st -> data_register_id, timeout);
+  st -> scale = isnan(st -> scale) ? 1 : st -> scale;
+  st -> offset = isnan(st -> offset) ? 0 : st -> offset;
 
   return 1;
 }
@@ -207,47 +211,47 @@ static int parse_sensor(yaml_document_t *doc, yaml_node_t *map, Sensor *st) {
 /* ------------------------------------------------------------------ */
 
 static int parse_panel(yaml_document_t *doc, yaml_node_t *map, Panel *gt) {
-  if (!map || map->type != YAML_MAPPING_NODE)
+  if (!map || map -> type != YAML_MAPPING_NODE)
     return 0;
 
   yaml_node_pair_t *pair;
-  for (pair = map->data.mapping.pairs.start; pair < map->data.mapping.pairs.top;
+  for (pair = map -> data.mapping.pairs.start; pair < map -> data.mapping.pairs.top;
        pair++) {
-    yaml_node_t *kn = yaml_document_get_node(doc, pair->key);
-    yaml_node_t *vn = yaml_document_get_node(doc, pair->value);
+    yaml_node_t *kn = yaml_document_get_node(doc, pair -> key);
+    yaml_node_t *vn = yaml_document_get_node(doc, pair -> value);
     const char *k = node_str(doc, kn);
     const char *v = node_str(doc, vn);
 
     if (0 == strcmp(k, "type")) { /* type was resolved before allocation */
     } else if (0 == strcmp(k, "low_warn")) {
-      gt->low_warn = atof(v);
+      gt -> low_warn = atof(v);
     } else if (0 == strcmp(k, "high_warn")) {
-      gt->high_warn = atof(v);
+      gt -> high_warn = atof(v);
     } else if (0 == strcmp(k, "border")) {
-      gt->border = atoi(v);
+      gt -> border = atoi(v);
     } else if (0 == strcmp(k, "column_index")) {
-      gt->column_index = atoi(v);
+      gt -> column_index = atoi(v);
     } else if (0 == strcmp(k, "row_index")) {
-      gt->row_index = atoi(v);
+      gt -> row_index = atoi(v);
     } else if (0 == strcmp(k, "layer_index")) {
-      gt->layer_index = atoi(v);
+      gt -> layer_index = atoi(v);
     } else if (0 == strcmp(k, "foreground_color")) {
-      gt->foreground_color = strtol(v, NULL, 16);
+      gt -> foreground_color = strtol(v, NULL, 16);
     } else if (0 == strcmp(k, "background_color")) {
-      gt->background_color = strtol(v, NULL, 16);
+      gt -> background_color = strtol(v, NULL, 16);
     } else if (0 == strcmp(k, "timeout_warn_color")) {
-      gt->timeout_warn_color = strtol(v, NULL, 16);
+      gt -> timeout_warn_color = strtol(v, NULL, 16);
     } else if (0 == strcmp(k, "low_warn_color")) {
-      gt->low_warn_color = strtol(v, NULL, 16);
+      gt -> low_warn_color = strtol(v, NULL, 16);
     } else if (0 == strcmp(k, "high_warn_color")) {
-      gt->high_warn_color = strtol(v, NULL, 16);
+      gt -> high_warn_color = strtol(v, NULL, 16);
     } else if (0 == strcmp(k, "registers")) {
-      read_unsigned_sequence(doc, vn, gt->data_register_ids,
-                             &gt->data_register_id_count);
+      read_unsigned_sequence(doc, vn, gt -> data_register_ids,
+                             &gt -> data_register_id_count);
     }
 
-    else if (!gt->vtable->set_parameter ||
-             !gt->vtable->set_parameter(gt, k, v)) {
+    else if (!gt -> vtable -> set_parameter ||
+             !gt -> vtable -> set_parameter(gt, k, v)) {
       fprintf(stderr, "unknown panel key '%s' — ignored\n", k);
     }
   }
@@ -290,7 +294,7 @@ Configuration *configuration_load_yaml(const char *path) {
 
   /* The root node must be a mapping. */
   yaml_node_t *root = yaml_document_get_root_node(&document);
-  if (!root || root->type != YAML_MAPPING_NODE) {
+  if (!root || root -> type != YAML_MAPPING_NODE) {
     fprintf(stderr, "yaml: root is not a mapping\n");
     yaml_document_delete(&document);
     free(d);
@@ -299,10 +303,10 @@ Configuration *configuration_load_yaml(const char *path) {
 
   /* ---- sensors ---- */
   yaml_node_t *sensors_node = mapping_lookup(&document, root, "sensors");
-  if (sensors_node && sensors_node->type == YAML_SEQUENCE_NODE) {
+  if (sensors_node && sensors_node -> type == YAML_SEQUENCE_NODE) {
     yaml_node_item_t *item;
-    for (item = sensors_node->data.sequence.items.start;
-         item < sensors_node->data.sequence.items.top; item++) {
+    for (item = sensors_node -> data.sequence.items.start;
+         item < sensors_node -> data.sequence.items.top; item++) {
       yaml_node_t *entry = yaml_document_get_node(&document, *item);
       Sensor st = {0};
 
@@ -311,21 +315,26 @@ Configuration *configuration_load_yaml(const char *path) {
       if (!st.name || !st.name[0] || st.can_id == 0)
         continue;
 
+      if (( 0 != st.n_values) && (!interpolation_validate(st.x_values, st.n_values))) {
+        fprintf(stderr, "Bad interpolation array for can_id %s\n", st.name);
+        continue;
+      }
+      
       interpolation_array_sort(st.x_values, st.y_values, st.n_values);
 
-      d->sensors =
-          realloc(d->sensors, sizeof(*d->sensors) * (d->sensor_count + 1));
+      d -> sensors =
+          realloc(d -> sensors, sizeof(*d -> sensors) * (d -> sensor_count + 1));
 
-      d->sensors[d->sensor_count++] = st;
+      d -> sensors[d -> sensor_count++] = st;
     }
   }
 
   /* ---- panels ---- */
   yaml_node_t *panels_node = mapping_lookup(&document, root, "panels");
-  if (panels_node && panels_node->type == YAML_SEQUENCE_NODE) {
+  if (panels_node && panels_node -> type == YAML_SEQUENCE_NODE) {
     yaml_node_item_t *item;
-    for (item = panels_node->data.sequence.items.start;
-         item < panels_node->data.sequence.items.top; item++) {
+    for (item = panels_node -> data.sequence.items.start;
+         item < panels_node -> data.sequence.items.top; item++) {
       yaml_node_t *entry = yaml_document_get_node(&document, *item);
       panel_type type = enum_from_type_str(
           node_str(&document, mapping_lookup(&document, entry, "type")));
@@ -339,9 +348,9 @@ Configuration *configuration_load_yaml(const char *path) {
       panel_finalize(g);
 
       if (g) {
-        d->panels =
-            realloc(d->panels, sizeof(*d->panels) * (d->panel_count + 1));
-        d->panels[d->panel_count++] = g;
+        d -> panels =
+            realloc(d -> panels, sizeof(*d -> panels) * (d -> panel_count + 1));
+        d -> panels[d -> panel_count++] = g;
       }
     }
   }
@@ -358,12 +367,12 @@ static int comp_panels(const void *elem1, const void *elem2) {
   const Panel *p1 = *(const Panel **)elem1;
   const Panel *p2 = *(const Panel **)elem2;
 
-  if (p1->row_index != p2->row_index)
-    return p1->row_index > p2->row_index ? 1 : -1;
-  if (p1->column_index != p2->column_index)
-    return p1->column_index > p2->column_index ? 1 : -1;
-  if (p1->layer_index != p2->layer_index)
-    return p1->layer_index > p2->layer_index ? 1 : -1;
+  if (p1 -> row_index != p2 -> row_index)
+    return p1 -> row_index > p2 -> row_index ? 1 : -1;
+  if (p1 -> column_index != p2 -> column_index)
+    return p1 -> column_index > p2 -> column_index ? 1 : -1;
+  if (p1 -> layer_index != p2 -> layer_index)
+    return p1 -> layer_index > p2 -> layer_index ? 1 : -1;
   return 0;
 }
 
@@ -371,31 +380,31 @@ static int comp_sensors(const void *elem1, const void *elem2) {
   const Sensor *s1 = (const Sensor *)elem1;
   const Sensor *s2 = (const Sensor *)elem2;
 
-  if (s1->can_id != s2->can_id)
-    return s1->can_id > s2->can_id ? 1 : -1;
-  if (s1->can_data_offset != s2->can_data_offset)
-    return s1->can_data_offset > s2->can_data_offset ? 1 : -1;
-  if (s1->can_data_offset != s2->can_data_offset)
-    return s1->can_data_offset > s2->can_data_offset ? 1 : -1;
+  if (s1 -> can_id != s2 -> can_id)
+    return s1 -> can_id > s2 -> can_id ? 1 : -1;
+  if (s1 -> can_data_offset != s2 -> can_data_offset)
+    return s1 -> can_data_offset > s2 -> can_data_offset ? 1 : -1;
+  if (s1 -> can_data_offset != s2 -> can_data_offset)
+    return s1 -> can_data_offset > s2 -> can_data_offset ? 1 : -1;
   return 0;
 }
 
 void cfg_build_tables(Configuration *cfg) {
-  qsort(cfg->panels, cfg->panel_count, sizeof(Panel *), comp_panels);
+  qsort(cfg -> panels, cfg -> panel_count, sizeof(Panel *), comp_panels);
 
-  Panel **p = cfg->panels;
-  while (p < cfg->panels + cfg->panel_count) {
+  Panel **p = cfg -> panels;
+  while (p < cfg -> panels + cfg -> panel_count) {
     Panel **q = p;
 
-    while (q < cfg->panels + cfg->panel_count) {
-      (*q)->visible = 0;
+    while (q < cfg -> panels + cfg -> panel_count) {
+      (*q) -> visible = 0;
 
       if ((q - p) == 0) {
-        (*q)->visible = 1;
+        (*q) -> visible = 1;
       }
 
-      if (((*p)->row_index != (*q)->row_index) ||
-          ((*p)->column_index != (*q)->column_index)) {
+      if (((*p) -> row_index != (*q) -> row_index) ||
+          ((*p) -> column_index != (*q) -> column_index)) {
         break;
       }
 
@@ -405,25 +414,22 @@ void cfg_build_tables(Configuration *cfg) {
     p = q;
   }
 
-  qsort(cfg->sensors, cfg->sensor_count, sizeof(Sensor), comp_sensors);
+  qsort(cfg -> sensors, cfg -> sensor_count, sizeof(Sensor), comp_sensors);
 
-  cfg->sensor_hash_table = g_hash_table_new(g_direct_hash, g_direct_equal);
+  cfg -> sensor_hash_table = g_hash_table_new(g_direct_hash, g_direct_equal);
 
-  Sensor *s = cfg->sensors;
-  while (s < cfg->sensors + cfg->sensor_count) {
-    g_hash_table_insert(cfg->sensor_hash_table, GINT_TO_POINTER((s)->can_id),
+  Sensor *s = cfg -> sensors;
+  while (s < cfg -> sensors + cfg -> sensor_count) {
+      uint32_t can_id = s -> can_id;
+      g_hash_table_insert(cfg -> sensor_hash_table, GINT_TO_POINTER(can_id),
                         s);
-    s++;
-    Sensor *q = s;
-    while ((q->can_id == s->can_id) && (q < cfg->sensors + cfg->sensor_count)) {
-      q++;
-    }
-
-    s = q;
+    do {
+      s++;
+    } while ((s < cfg -> sensors + cfg -> sensor_count) && (s -> can_id == can_id));
   }
 }
 
 void cfg_free(Configuration *d) {
-  free(d->panels);
-  free(d->sensors);
+  free(d -> panels);
+  free(d -> sensors);
 }
