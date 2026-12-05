@@ -90,80 +90,79 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   assert(NULL != rp);
 
 
-  double xx;
-  double yy;
-  char abuf[80];
-
   if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
 
-  if (!begin_panel_content(cr, width, height, 340.0, 300.0,
-                           rp->base.data_register_id_count >= 17))
+  if (rp->base.data_register_id_count < 17) {
+    cairo_restore(cr);
     return;
+  }
 
-  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 45);
-  cairo_set_line_width(cr, 1.0);
+  static const unsigned int indices[] = {0, 1, 2, 6, 7, 3, 8, 9, 10, 4, 5};
+  static const char *const labels[] = {"lat", "long", "speed", "h-motion",
+      "v-motion", "alt", "x-accel", "y-accel", "z-accel", "sat count", "gps"};
+  /* Use one column in narrow panels and two in wider panels. */
+  const int columns = width >= height * 0.85 ? 2 : 1;
+  const int rows = columns == 2 ? 6 : 11;
+  const double column_width = (double)width / columns;
+  const double top_margin = height * 0.05;
+  const double row_height = (height - top_margin) / (rows + 1);
+  const double margin = column_width * 0.05;
+  const double value_right = column_width * 0.48;
+  const double label_left = column_width * 0.54;
+  const double value_width = value_right - margin;
+  const double label_width = column_width - margin - label_left;
+  double value_size = row_height * 0.65;
+  double label_size = row_height * 0.48;
+  cairo_text_extents_t ext;
+  char values[11][80];
 
-  const double delta_y = 36;
-
-  xx = 50;
-  yy = 43;
-
-
-  const unsigned int left[] = {0, 1, 2, 6, 7, 3};
-  for (unsigned int i = 0; i < 6; i++) {
-    const PanelValue *sample = &rp->samples[left[i]];
+  /* Measure actual readings and labels before drawing, keeping a common
+   * font size across rows and preventing long readings from overlapping. */
+  for (unsigned int i = 0; i < 11; i++) {
+    const PanelValue *sample = &rp->samples[indices[i]];
+    values[i][0] = '\0';
     if (sample->available) {
-      set_rgba(cr, sample->color, 1.0);
-      snprintf(abuf, sizeof abuf, "%.1f", sample->value);
-      draw_numeric_field(cr, (int)xx, (int)yy, abuf, 5);
+      snprintf(values[i], sizeof values[i],
+               indices[i] == ECUMASTERS_SAT_COUNT_REGISTER ? "%.0f" : "%.1f",
+               indices[i] == ECUMASTERS_SAT_COUNT_REGISTER ?
+                   (double)(int)sample->value : sample->value);
+      set_digital_font(cr, value_size);
+      cairo_text_extents(cr, values[i], &ext);
+      if (ext.width > value_width)
+        value_size *= value_width / ext.width;
     }
-    yy += delta_y;
+    set_label_font(cr, label_size);
+    cairo_text_extents(cr, labels[i], &ext);
+    if (ext.width > label_width)
+      label_size *= label_width / ext.width;
+  }
+
+  for (unsigned int i = 0; i < 11; i++) {
+    const int column = columns == 2 && i >= 6 ? 1 : 0;
+    const int row = column ? i - 6 : i;
+    const double x = column * column_width;
+    const double y = top_margin + (row + 0.72) * row_height;
+    if (values[i][0]) {
+      set_digital_font(cr, value_size);
+      set_rgba(cr, rp->samples[indices[i]].color, 1.0);
+      draw_ink_aligned_text(cr, x + value_right, y, values[i], true);
+    }
+    set_label_font(cr, label_size);
+    set_rgba(cr, rp->base.foreground_color, 1.0);
+    draw_ink_aligned_text(cr, x + label_left, y, labels[i], false);
   }
 
   if (rp->time_available) {
+    double time_size = row_height * 0.58;
+    set_digital_font(cr, time_size);
+    cairo_text_extents(cr, rp->local_time, &ext);
+    if (ext.width > width * 0.9)
+      set_digital_font(cr, time_size * width * 0.9 / ext.width);
     set_rgba(cr, rp->time_color, 1.0);
-    draw_text(cr, (int)(xx + 260), (int)(yy + 20), rp->local_time, TEXT_RIGHT);
-  }
-
-  xx = 210;
-  yy = 43;
-  const unsigned int right[] = {8, 9, 10, 4, 5};
-  for (unsigned int i = 0; i < 5; i++) {
-    const PanelValue *sample = &rp->samples[right[i]];
-    if (sample->available) {
-      double d = sample->value;
-      set_rgba(cr, sample->color, 1.0);
-      if (right[i] == ECUMASTERS_SAT_COUNT_REGISTER)
-        snprintf(abuf, sizeof abuf, "%d", (int)d);
-      else
-        snprintf(abuf, sizeof abuf, "%.1f", d);
-      draw_numeric_field(cr, (int)xx, (int)yy, abuf, 4);
-    }
-    yy += delta_y;
-  }
-
-  set_rgba(cr, rp->base.foreground_color, 1.0);
-  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 14);
-
-  char *labels[] = {"lat",      "long",      "speed",   "h-motion",
-                    "v-motion", "alt",       "x-accel", "y-accel",
-                    "z-accel",  "sat count", "gps"};
-
-  xx = 100;
-  yy = 43;
-
-  for (unsigned int i = 0; i <= 5; i++) {
-    draw_text(cr, (int)xx, (int)yy, labels[i], TEXT_LEFT);
-    yy += delta_y;
-  }
-
-  xx = 250;
-  yy = 43;
-
-  for (unsigned int i = 6; i <= 10; i++) {
-    draw_text(cr, (int)xx, (int)yy, labels[i], TEXT_LEFT);
-    yy += delta_y;
+    draw_ink_aligned_text(cr, width * 0.95,
+                          top_margin + (rows + 0.72) * row_height,
+                          rp->local_time, true);
   }
 
   cairo_stroke(cr);

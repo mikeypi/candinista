@@ -1,6 +1,3 @@
-#define XOFFSET 0
-#define YOFFSET 40
-
 #include <assert.h>
 #include <gtk/gtk.h>
 #include <math.h>
@@ -33,39 +30,54 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
 
-  if (!begin_panel_content(cr, width, height, 340.0, 300.0,
-                           rp->sample.available))
+  if (!rp->sample.available) {
+    cairo_restore(cr);
     return;
+  }
+
+  /* Keep fonts and strokes uniform, but let the bargraph use the width. */
+  double scale = fmin(width / 340.0, height / 300.0);
+  double logical_width = width / scale;
+  double logical_height = height / scale;
+  double bar_scale = (logical_width - 40.0) / rp->bargraph_width;
+  double extra_y = logical_height - 300.0;
+  cairo_scale(cr, scale, scale);
 
   cairo_set_line_width(cr, 2.0);
   set_rgba(cr, foreground_color, 1.0);
 
   for (i = 0; i < rp->bargraph_segment_count; i++) {
-    if (value > rp->bargraph_segments[i].max) {
+    const bargraph_segment *segment = &rp->bargraph_segments[i];
+    double x = 20.0 + (segment->start_x - rp->bargraph_origin_x) * bar_scale;
+    double y = segment->start_y + extra_y * 0.10;
+    double w = segment->width * bar_scale;
+    double h = segment->height;
 
-      set_rgba(cr, foreground_color, 1.0);
-      cairo_rectangle(cr, rp->bargraph_segments[i].start_x + 2,
-                      rp->bargraph_segments[i].start_y + 2,
-                      rp->bargraph_segments[i].width - 4,
-                      rp->bargraph_segments[i].height - 4);
+    if (value > segment->max && w > 4.0 && h > 4.0) {
+      cairo_rectangle(cr, x + 2, y + 2, w - 4, h - 4);
       cairo_fill(cr);
     }
-
-    cairo_rectangle(
-        cr, rp->bargraph_segments[i].start_x, rp->bargraph_segments[i].start_y,
-        rp->bargraph_segments[i].width, rp->bargraph_segments[i].height);
+    cairo_rectangle(cr, x, y, w, h);
     cairo_stroke(cr);
   }
 
-  /*
-   * Draw labels and current value
-   */
-  draw_units(cr, 238 + XOFFSET + 40, 85 + YOFFSET, rp->units,
-             foreground_color);
-  draw_label(cr, 70 + XOFFSET, 210 + YOFFSET, rp->label, foreground_color);
+  draw_units(cr, logical_width - 62.0, 125.0 + extra_y * 0.35,
+             rp->units, foreground_color);
 
-  draw_formatted_value(cr, (int)(340.0 / 2.0), 160 + YOFFSET, value,
-                       rp->output_format, DEFAULT_VALUE_FONT_SIZE,
+  /* Center the label independently of the available panel width. */
+  cairo_save(cr);
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE);
+  cairo_text_extents_t ext;
+  cairo_text_extents(cr, rp->label, &ext);
+  if (ext.width > logical_width - 40.0)
+    set_label_font(cr, DEFAULT_LABEL_FONT_SIZE * (logical_width - 40.0) / ext.width);
+  cairo_text_extents(cr, rp->label, &ext);
+  draw_ink_aligned_text(cr, (logical_width - ext.width) / 2.0,
+                        250.0 + extra_y * 0.85, rp->label, false);
+  cairo_restore(cr);
+
+  draw_formatted_value(cr, logical_width / 2.0, 200.0 + extra_y * 0.60,
+                       value, rp->output_format, DEFAULT_VALUE_FONT_SIZE,
                        VALUE_STANDARD, foreground_color, true, true);
   cairo_restore(cr);
 }

@@ -57,20 +57,23 @@ static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
                                 int panel_number, bool top, bool right,
                                 double w, double h) {
   const TPMSSample *sample = &rp->samples[panel_number];
-  const double margin = 12.0, gap = 8.0;
-  const double cx = w / 2, cy = h / 2;
+  const double qw = w / 2, qh = h / 2;
+  const double cx = (right ? 1.5 : 0.5) * qw;
+  const double cy = (top ? 0.5 : 1.5) * qh;
+  const double margin = 12.0, gap = 8.0, label_gap = 18.0;
+  const int tire_label_size = DEFAULT_LABEL_FONT_SIZE * 85 / 100;
   static const char *const panel_names[] = {"LF", "RF", "LR", "RR"};
+  const char *label = panel_names[panel_number];
   cairo_text_extents_t ext;
 
-  set_rgba(cr, rp->base.foreground_color, 1.0);
-  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE);
-  cairo_text_extents(cr, panel_names[panel_number], &ext);
-  double label_y = top ? cy - gap - ext.y_bearing - ext.height
-                       : cy + gap - ext.y_bearing;
-  draw_ink_aligned_text(cr, cx + (right ? gap : -gap), label_y,
-                 panel_names[panel_number], !right);
-  if (!sample->available)
+  if (!sample->available) {
+    set_rgba(cr, rp->base.foreground_color, 1.0);
+    set_label_font(cr, tire_label_size);
+    cairo_text_extents(cr, label, &ext);
+    draw_ink_aligned_text(cr, cx - ext.width / 2,
+                          cy - ext.y_bearing - ext.height / 2, label, false);
     return;
+  }
 
   const char *units[] = {str_from_unit_enum(rp->pressure_units),
                          str_from_unit_enum(rp->temperature_units)};
@@ -78,62 +81,84 @@ static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
   snprintf(values[0], sizeof values[0], "%.0f", sample->pressure);
   snprintf(values[1], sizeof values[1], "%.0f", sample->temperature);
 
-  set_rgba(cr, sample->color, 1.0);
+  /* Measure the entire group at nominal size, then fit it uniformly. */
+  double label_width, label_height, label_bearing;
+  double max_label_width = 0, max_label_height = 0;
+  double value_width = 0, unit_width = 0, ascent = 0, descent = 0;
+  set_label_font(cr, tire_label_size);
+  cairo_text_extents(cr, label, &ext);
+  label_width = ext.width;
+  label_height = ext.height;
+  label_bearing = ext.y_bearing;
+  for (int i = 0; i < 4; i++) {
+    cairo_text_extents(cr, panel_names[i], &ext);
+    if (ext.width > max_label_width) max_label_width = ext.width;
+    if (ext.height > max_label_height) max_label_height = ext.height;
+  }
+  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 40);
+  for (int i = 0; i < 2; i++) {
+    cairo_text_extents(cr, values[i], &ext);
+    if (ext.width > value_width) value_width = ext.width;
+    if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
+    if (ext.y_bearing + ext.height > descent)
+      descent = ext.y_bearing + ext.height;
+  }
+  /* Use the widest reading across all available tires for a common fit. */
+  for (int tire = 0; tire < 4; tire++) {
+    if (!rp->samples[tire].available) continue;
+    char reading[80];
+    for (int i = 0; i < 2; i++) {
+      snprintf(reading, sizeof reading, "%.0f", i == 0 ?
+               rp->samples[tire].pressure : rp->samples[tire].temperature);
+      cairo_text_extents(cr, reading, &ext);
+      if (ext.width > value_width) value_width = ext.width;
+      if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
+      if (ext.y_bearing + ext.height > descent)
+        descent = ext.y_bearing + ext.height;
+    }
+  }
   set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
-  double unit_width = 0;
   for (int i = 0; i < 2; i++) {
     cairo_text_extents(cr, units[i], &ext);
-    if (ext.width > unit_width)
-      unit_width = ext.width;
+    if (ext.width > unit_width) unit_width = ext.width;
+    if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
+    if (ext.y_bearing + ext.height > descent)
+      descent = ext.y_bearing + ext.height;
   }
+  const double reading_width = value_width + gap + unit_width;
+  const double group_width = reading_width > max_label_width ? reading_width : max_label_width;
+  const double pitch = ascent + descent + gap;
+  const double group_height = max_label_height + label_gap + pitch + ascent + descent;
+  double fit = (qw - 2 * margin) / group_width;
+  double vertical_fit = (qh - 2 * margin) / group_height;
+  if (vertical_fit < fit) fit = vertical_fit;
+  if (fit <= 0) return;
+  /* Avoid excessively large type in unusually elongated quadrants. */
+  if (fit > 1.35) fit = 1.35;
 
-  double font_size = DEFAULT_VALUE_FONT_SIZE - 40;
-  set_digital_font(cr, font_size);
-  double value_width = 0;
-  for (int i = 0; i < 2; i++) {
-    cairo_text_extents(cr, values[i], &ext);
-    if (ext.width > value_width)
-      value_width = ext.width;
-  }
-  double available = cx - 2 * margin - gap - unit_width;
-  if (available <= 0)
-    return;
-  if (value_width > available) {
-    cairo_set_font_size(cr, font_size * available / value_width);
-    value_width = available;
-  }
-  double value_x = right ? w - margin - unit_width - gap - value_width
-                         : margin;
-  double unit_x = value_x + value_width + gap;
-  double ascent = 0, descent = 0;
-  for (int i = 0; i < 2; i++) {
-    cairo_text_extents(cr, values[i], &ext);
-    if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
-    if (ext.y_bearing + ext.height > descent)
-      descent = ext.y_bearing + ext.height;
-  }
+  cairo_save(cr);
+  cairo_translate(cr, cx, cy);
+  cairo_scale(cr, fit, fit);
+  /* Use spare vertical space to separate the label from the readings.
+   * Work in nominal coordinates after accounting for the fitted scale. */
+  const double spare_height = (qh - 2 * margin) / fit - group_height;
+  const double extra_gap = spare_height > 0 ? spare_height * 0.25 : 0;
+  const double y = -(group_height + extra_gap) / 2;
+  const double value_x = -reading_width / 2 + value_width;
+  const double unit_x = value_x + gap;
+  const double baseline = y + max_label_height + label_gap + extra_gap + ascent;
+
+  set_rgba(cr, rp->base.foreground_color, 1.0);
+  set_label_font(cr, tire_label_size);
+  draw_ink_aligned_text(cr, -label_width / 2, y + (max_label_height - label_height) / 2 - label_bearing, label, false);
+  set_rgba(cr, sample->color, 1.0);
+  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 40);
+  for (int i = 0; i < 2; i++)
+    draw_ink_aligned_text(cr, value_x, baseline + i * pitch, values[i], true);
   set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
-  for (int i = 0; i < 2; i++) {
-    cairo_text_extents(cr, units[i], &ext);
-    if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
-    if (ext.y_bearing + ext.height > descent)
-      descent = ext.y_bearing + ext.height;
-  }
-  double pitch = ascent + descent + 5.0;
-  double yy = top ? margin + ascent : h - margin - descent - pitch;
   for (int i = 0; i < 2; i++)
-    draw_ink_aligned_text(cr, unit_x, yy + i * pitch, units[i], false);
-  set_digital_font(cr, font_size);
-  /* Restore the fitted font size after measuring the unit labels. */
-  double measured = 0;
-  for (int i = 0; i < 2; i++) {
-    cairo_text_extents(cr, values[i], &ext);
-    if (ext.width > measured) measured = ext.width;
-  }
-  if (measured > available)
-    cairo_set_font_size(cr, font_size * available / measured);
-  for (int i = 0; i < 2; i++)
-    draw_ink_aligned_text(cr, value_x, yy + i * pitch, values[i], false);
+    draw_ink_aligned_text(cr, unit_x, baseline + i * pitch, units[i], false);
+  cairo_restore(cr);
 }
 
 void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
@@ -153,10 +178,10 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
 
   set_rgba(cr, rp->base.foreground_color, 1.0);
   cairo_set_line_width(cr, 2.0);
-  cairo_move_to(cr, w / 2, 26);
-  cairo_line_to(cr, w / 2, h - 26);
-  cairo_move_to(cr, 26, h / 2);
-  cairo_line_to(cr, w - 26, h / 2);
+  cairo_move_to(cr, w / 2, h * 0.12);
+  cairo_line_to(cr, w / 2, h * 0.88);
+  cairo_move_to(cr, w * 0.12, h / 2);
+  cairo_line_to(cr, w * 0.88, h / 2);
   cairo_stroke(cr);
 
   for (int i = 0; i < 4; i++)

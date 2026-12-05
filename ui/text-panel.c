@@ -1,7 +1,5 @@
-#define XOFFSET 0
-#define YOFFSET 40
-
 #include <assert.h>
+#include <math.h>
 #include <gtk/gtk.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -31,20 +29,50 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
 
-  if (!begin_panel_content(cr, width, height, 300.0, 300.0,
-                           rp->sample.available))
+  if (!rp->sample.available) {
+    cairo_restore(cr);
     return;
+  }
 
-  /*
-   * Draw labels and current value
-   */
-  draw_units(cr, 238 + XOFFSET + 40, 65 + YOFFSET, rp->units,
-             foreground_color);
-  draw_label(cr, 20 + XOFFSET, 10 + YOFFSET, rp->label, foreground_color);
+  const double margin = 0.06 * fmin(width, height);
+  const double usable_width = width - 2 * margin;
+  const double usable_height = height - 2 * margin;
+  const char *units = str_from_unit_enum(rp->units);
+  char buffer[80];
+  snprintf(buffer, sizeof buffer, rp->output_format, value);
 
-  draw_formatted_value(cr, (int)(300.0 / 2.0 - 20), 180 + YOFFSET, value,
-                       rp->output_format, DEFAULT_VALUE_FONT_SIZE + 20,
-                       VALUE_STANDARD, foreground_color, false, false);
+  /* Measure both header fields at a common reference size. */
+  cairo_text_extents_t label_ext, units_ext, value_ext;
+  set_label_font(cr, 30.0);
+  cairo_text_extents(cr, rp->label, &label_ext);
+  cairo_text_extents(cr, units, &units_ext);
+  double header_scale = fmin(usable_height * 0.20 / 30.0,
+      (usable_width - margin) /
+      fmax(1.0, label_ext.width + units_ext.width));
+  set_label_font(cr, 30.0 * header_scale);
+  cairo_text_extents(cr, rp->label, &label_ext);
+  cairo_text_extents(cr, units, &units_ext);
+  double header_height = fmax(label_ext.height, units_ext.height);
+  set_rgba(cr, foreground_color, 1.0);
+  draw_ink_aligned_text(cr, margin, margin - label_ext.y_bearing,
+                        rp->label, false);
+  draw_ink_aligned_text(cr, width - margin, margin - units_ext.y_bearing,
+                        units, true);
+
+  /* Fit the actual numerical ink into the remaining rectangle. */
+  double top = margin + header_height + margin;
+  double bottom = height - margin;
+  if (bottom > top && buffer[0] != '\0') {
+    set_digital_font(cr, 85.0);
+    cairo_text_extents(cr, buffer, &value_ext);
+    double scale = fmin(usable_width / fmax(1.0, value_ext.width),
+                        (bottom - top) / fmax(1.0, value_ext.height));
+    set_digital_font(cr, 85.0 * scale);
+    cairo_text_extents(cr, buffer, &value_ext);
+    cairo_move_to(cr, (width - value_ext.width) / 2.0 - value_ext.x_bearing,
+                  (top + bottom - value_ext.height) / 2.0 - value_ext.y_bearing);
+    cairo_show_text(cr, buffer);
+  }
   cairo_restore(cr);
 }
 

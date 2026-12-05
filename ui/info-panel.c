@@ -1,6 +1,3 @@
-#define XOFFSET 0
-#define YOFFSET 40
-
 #include <assert.h>
 #include <gtk/gtk.h>
 #include <stddef.h>
@@ -64,13 +61,35 @@ void draw_info_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
 
-  if (!begin_panel_content(cr, width, height, 340.0, 300.0,
-                           true))
-    return;
-  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 12);
+  const double margin_x = width * 0.06;
+  const double margin_y = height * 0.08;
+  const double row_height = (height - 2 * margin_y) / 3.0;
+  const double available_width = width - 2 * margin_x;
+  double font_size = row_height * 0.55;
+  cairo_text_extents_t ext;
+  cairo_font_extents_t font;
+
+  /* Fit all three lines using a common, undistorted font size. */
+  for (unsigned int i = 0; i < 3; i++) {
+    set_label_font(cr, font_size);
+    cairo_text_extents(cr, rp->lines[i], &ext);
+    if (ext.width > available_width)
+      font_size *= available_width / ext.width;
+  }
+  set_label_font(cr, font_size);
+  cairo_font_extents(cr, &font);
+  if (font.ascent + font.descent > row_height) {
+    font_size *= row_height / (font.ascent + font.descent);
+    set_label_font(cr, font_size);
+    cairo_font_extents(cr, &font);
+  }
+
   set_rgba(cr, rp->base.foreground_color, 1.0);
-  for (unsigned int i = 0; i < 3; i++)
-    draw_text(cr, 20 + XOFFSET, 5 + YOFFSET + 23 * i, rp->lines[i], TEXT_LEFT);
+  for (unsigned int i = 0; i < 3; i++) {
+    const double y = margin_y + (i + 0.5) * row_height
+                     + (font.ascent - font.descent) / 2.0;
+    draw_ink_aligned_text(cr, margin_x, y, rp->lines[i], false);
+  }
   cairo_restore(cr);
 }
 
