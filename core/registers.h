@@ -9,16 +9,6 @@
 
 typedef enum { VALID, STALE, TIMEOUT } register_state;
 
-typedef struct {
-  double value;
-  gint64 last_update;
-  bool valid;
-  gint64 timeout;
-  guint64 revision;
-} data_register;
-
-extern data_register data_register_file[RLAST - RZERO];
-
 /* A group is published atomically with one reception timestamp. */
 extern void register_write_group(const unsigned int *ids, unsigned int count,
                                  const double *values);

@@ -5,7 +5,15 @@ static guint64 next_revision;
 
 static GMutex register_mutex;
 
-data_register data_register_file[RLAST - RZERO];
+typedef struct {
+  double value;
+  gint64 last_update;
+  bool valid;
+  gint64 timeout;
+  guint64 revision;
+} data_register;
+
+static data_register data_register_file[RLAST - RZERO];
 
 void register_write_group(const unsigned int *ids, unsigned int count,
                           const double *values) {

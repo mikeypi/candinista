@@ -78,8 +78,6 @@ typedef struct Panel {
   int low_warn_color;
   int timeout_warn_color;
 
-  bool visible;
-
   unsigned int data_register_ids[RLAST - RZERO];
   unsigned int data_register_id_count;
 } Panel;

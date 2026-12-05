@@ -2,6 +2,7 @@
 #define SENSOR_H
 
 #include <linux/types.h>
+#include <linux/can.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -24,6 +25,7 @@ struct Sensor {
   bool is_signed;
   unsigned int little_endian;
   unsigned int data_register_id;
+  char *register_name; /* owned symbolic configuration name */
   unsigned int multiplexer_offset;
   unsigned int multiplexer_value;
   bool multiplexed;
@@ -39,16 +41,20 @@ static inline int sensor_get_can_data_offset(const Sensor *s) {
 static inline int sensor_get_can_data_width(const Sensor *s) {
   return s->can_data_width;
 }
-static inline double *sensor_get_x_values(const Sensor *s) {
+static inline const double *sensor_get_x_values(const Sensor *s) {
   return s->x_values;
 }
-static inline double *sensor_get_y_values(const Sensor *s) {
+static inline const double *sensor_get_y_values(const Sensor *s) {
   return s->y_values;
 }
 static inline int sensor_get_n_values(const Sensor *s) { return s->n_values; };
 
 static inline double sensor_get_offset(const Sensor *s) { return s->offset; }
 static inline double sensor_get_scale(const Sensor *s) { return s->scale; }
+
+/* Returns false for an invalid field; leaves result unchanged on failure. */
+bool sensor_decode(const Sensor *s, const struct can_frame *frame,
+                   double *result);
 
 void sensor_destroy(Sensor *);
 void sensor_print(FILE *fp, const Sensor *s);

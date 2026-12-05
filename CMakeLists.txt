@@ -31,6 +31,7 @@ add_library(candinsta_shared STATIC
 
     # Core data model & utilities
     ${CMAKE_CURRENT_SOURCE_DIR}/core/registers.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/can-decode.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/sensor.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/units.c
@@ -83,17 +84,12 @@ target_link_libraries(candinista
         PkgConfig::GTK
 )
 
-# -----------------------------
-# data-tools
-# -----------------------------
-add_executable(microsleep
-    ${CMAKE_CURRENT_SOURCE_DIR}/data-tools/microsleep.c
-)
-
-add_executable(decode
-    ${CMAKE_CURRENT_SOURCE_DIR}/data-tools/decode.c
-)
-
-add_executable(gensensordata
-    ${CMAKE_CURRENT_SOURCE_DIR}/data-tools/gensensordata.c
-)
+# Headless core regression tests (no display or CAN interface required).
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_core tests/test_core.c)
+    target_link_libraries(test_core PRIVATE candinsta_shared)
+    foreach(case sensor interpolation registers)
+        add_test(NAME core_${case} COMMAND test_core -p /core/${case})
+    endforeach()
+endif()

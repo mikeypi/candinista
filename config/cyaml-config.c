@@ -14,11 +14,50 @@ typedef struct {
   double offset;
   bool is_signed, little_endian, multiplexed;
   int can_data_offset, can_data_width;
-  unsigned int reg, multiplexer_offset, multiplexer_value;
+  char *reg;
+  unsigned int multiplexer_offset, multiplexer_value;
   gint64 timeout;
   double *x_values, *y_values;
   unsigned int x_values_count, y_values_count;
 } SensorYaml;
+
+#define REGISTER_INPUTS(X) \
+  X(value) \
+  X(latitude) \
+  X(longitude) \
+  X(speed) \
+  X(altitude) \
+  X(satellite_count) \
+  X(status) \
+  X(heading_motion) \
+  X(vehicle_motion) \
+  X(acceleration_x) \
+  X(acceleration_y) \
+  X(acceleration_z) \
+  X(utc_year) \
+  X(utc_month) \
+  X(utc_day) \
+  X(utc_hour) \
+  X(utc_minute) \
+  X(utc_second) \
+  X(front_left_pressure) \
+  X(front_left_temperature) \
+  X(front_left_battery_voltage) \
+  X(front_right_pressure) \
+  X(front_right_temperature) \
+  X(front_right_battery_voltage) \
+  X(rear_left_pressure) \
+  X(rear_left_temperature) \
+  X(rear_left_battery_voltage) \
+  X(rear_right_pressure) \
+  X(rear_right_temperature) \
+  X(rear_right_battery_voltage)
+
+typedef struct {
+#define INPUT_MEMBER(name) char *name;
+  REGISTER_INPUTS(INPUT_MEMBER)
+#undef INPUT_MEMBER
+} RegisterInputsYaml;
 
 typedef struct {
   char *type, *label, *output_format, *units;
@@ -29,7 +68,7 @@ typedef struct {
   char *low_warn_color, *high_warn_color;
   int row_index, column_index, layer_index;
   char *row_span, *column_span;
-  unsigned int *registers, registers_count;
+  RegisterInputsYaml registers;
 } PanelYaml;
 
 typedef struct {
@@ -48,7 +87,7 @@ static const cyaml_schema_field_t sensor_fields[] = {
   CYAML_FIELD_STRING_PTR("can_id", CYAML_FLAG_POINTER, SensorYaml, can_id, 1, 32),
   CYAML_FIELD_INT("can_data_offset", CYAML_FLAG_DEFAULT, SensorYaml, can_data_offset),
   CYAML_FIELD_INT("can_data_width", CYAML_FLAG_DEFAULT, SensorYaml, can_data_width),
-  CYAML_FIELD_UINT("register", CYAML_FLAG_DEFAULT, SensorYaml, reg),
+  CYAML_FIELD_STRING_PTR("register", CYAML_FLAG_POINTER, SensorYaml, reg, 1, 79),
   CYAML_FIELD_STRING_PTR("scale", OPT, SensorYaml, scale, 1, 128),
   CYAML_FIELD_FLOAT("offset", CYAML_FLAG_OPTIONAL, SensorYaml, offset),
   CYAML_FIELD_BOOL("signed", CYAML_FLAG_OPTIONAL, SensorYaml, is_signed),
@@ -64,8 +103,11 @@ static const cyaml_schema_field_t sensor_fields[] = {
 static const cyaml_schema_value_t sensor_value = {
   CYAML_VALUE_MAPPING(CYAML_FLAG_DEFAULT, SensorYaml, sensor_fields),
 };
-static const cyaml_schema_value_t register_value = {
-  CYAML_VALUE_UINT(CYAML_FLAG_DEFAULT, unsigned int),
+static const cyaml_schema_field_t register_fields[] = {
+#define INPUT_FIELD(name) CYAML_FIELD_STRING_PTR(#name, OPT, RegisterInputsYaml, name, 1, 79),
+  REGISTER_INPUTS(INPUT_FIELD)
+#undef INPUT_FIELD
+  CYAML_FIELD_END
 };
 #define PANEL_STRING(key, field, max) \
   CYAML_FIELD_STRING_PTR(key, OPT, PanelYaml, field, 0, max)
@@ -91,8 +133,7 @@ static const cyaml_schema_field_t panel_fields[] = {
   PANEL_STRING("timeout_warn_color", timeout_warn_color, 32),
   PANEL_STRING("low_warn_color", low_warn_color, 32),
   PANEL_STRING("high_warn_color", high_warn_color, 32),
-  CYAML_FIELD_SEQUENCE("registers", OPT, PanelYaml, registers,
-                       &register_value, 0, RLAST - RZERO),
+  CYAML_FIELD_MAPPING("registers", CYAML_FLAG_OPTIONAL, PanelYaml, registers, register_fields),
   CYAML_FIELD_END
 };
 #undef PANEL_STRING
@@ -121,49 +162,51 @@ static bool read_double(const char *s, double fallback, double *out) {
 static const char *validate_sensor(const SensorYaml *y, Sensor *s) {
   char *end;
   errno = 0;
-  unsigned long id = strtoul(y->can_id, &end, 16);
-  if (errno || end == y->can_id || *end || id > 0x1fffffffUL || y->can_id[0] == '-')
+  unsigned long id = strtoul(y -> can_id, &end, 16);
+  if (errno || end == y -> can_id || *end || id > 0x1fffffffUL || y -> can_id[0] == '-')
     return "invalid CAN ID";
-  if (y->can_data_offset < 0 || y->can_data_width < 1 ||
-      y->can_data_width > 4 || y->can_data_offset > 8 - y->can_data_width)
+  if (y -> can_data_offset < 0 || y -> can_data_width < 1 ||
+      y -> can_data_width > 4 || y -> can_data_offset > 8 - y -> can_data_width)
     return "invalid CAN field offset or width";
-  if (y->reg >= RLAST || y->timeout < 0)
-    return "invalid register or timeout";
-  s->can_id = (uint32_t)id;
-  s->is_signed = y->is_signed;
-  s->multiplexed = y->multiplexed;
-  if (s->multiplexed && (y->multiplexer_offset >= 8 || y->multiplexer_value > 255))
+  if (y -> timeout < 0)
+    return "invalid timeout";
+  s -> can_id = (uint32_t)id;
+  s -> is_signed = y -> is_signed;
+  s -> multiplexed = y -> multiplexed;
+  if (s -> multiplexed && (y -> multiplexer_offset >= 8 || y -> multiplexer_value > 255))
     return "invalid multiplexer offset or value";
-  if (!read_double(y->scale, 1, &s->scale) || !isfinite(y->offset))
+  if (!read_double(y -> scale, 1, &s -> scale) || !isfinite(y -> offset))
     return "invalid scale or offset";
-  s->offset = y->offset;
-  if (y->x_values_count != y->y_values_count || (!!y->x_values != !!y->y_values))
+  s -> offset = y -> offset;
+  if (y -> x_values_count != y -> y_values_count || (!!y -> x_values != !!y -> y_values))
     return "interpolation arrays must both exist and have equal lengths";
-  if (y->x_values_count) {
-    for (unsigned int i = 0; i < y->x_values_count; ++i)
-      if (!isfinite(y->x_values[i]) || !isfinite(y->y_values[i]))
+  if (y -> x_values_count) {
+    for (unsigned int i = 0; i < y -> x_values_count; ++i)
+      if (!isfinite(y -> x_values[i]) || !isfinite(y -> y_values[i]))
         return "non-finite interpolation value";
-    if (!interpolation_validate(y->x_values, y->x_values_count))
+    if (!interpolation_validate(y -> x_values, y -> x_values_count))
       return "interpolation X coordinates must be strictly monotonic";
   }
   return NULL;
 }
 
 static const char *construct_sensor(const SensorYaml *y, Sensor *s) {
-  if (y->x_values_count) {
-    size_t bytes = (size_t)y->x_values_count * sizeof(double);
-    s->x_values = malloc(bytes); s->y_values = malloc(bytes);
-    if (!s->x_values || !s->y_values) return "out of memory";
-    memcpy(s->x_values, y->x_values, bytes);
-    memcpy(s->y_values, y->y_values, bytes);
-    s->n_values = y->x_values_count;
-    interpolation_array_sort(s->x_values, s->y_values, (int)s->n_values);
+  if (y -> x_values_count) {
+    size_t bytes = (size_t)y -> x_values_count * sizeof(double);
+    s -> x_values = malloc(bytes); s -> y_values = malloc(bytes);
+    if (!s -> x_values || !s -> y_values) return "out of memory";
+    memcpy(s -> x_values, y -> x_values, bytes);
+    memcpy(s -> y_values, y -> y_values, bytes);
+    s -> n_values = y -> x_values_count;
+    interpolation_array_sort(s -> x_values, s -> y_values, (int)s -> n_values);
   }
-  s->name = strdup(y->name);
-  if (!s->name) return "out of memory";
-  s->can_data_offset = y->can_data_offset; s->can_data_width = y->can_data_width;
-  s->data_register_id = y->reg; s->little_endian = y->little_endian;
-  s->multiplexer_offset = y->multiplexer_offset; s->multiplexer_value = y->multiplexer_value;
+  s -> name = strdup(y -> name);
+  if (!s -> name) return "out of memory";
+  s -> can_data_offset = y -> can_data_offset; s -> can_data_width = y -> can_data_width;
+  s -> register_name = strdup(y -> reg);
+  if (!s -> register_name) return "out of memory";
+  s -> little_endian = y -> little_endian;
+  s -> multiplexer_offset = y -> multiplexer_offset; s -> multiplexer_value = y -> multiplexer_value;
   return NULL;
 }
 
@@ -207,8 +250,83 @@ static bool read_units(const char *s, unit_type *out) {
   *out = enum_from_unit_str(s);
   return *out != UNKNOWN_UNIT || !g_ascii_strcasecmp(s, "none");
 }
+/* YAML input names are independent of their order in the document.
+ * These slot arrays preserve the existing renderer/register group order. */
+typedef enum {
+#define INPUT_ENUM(name) INPUT_##name,
+  REGISTER_INPUTS(INPUT_ENUM)
+#undef INPUT_ENUM
+  INPUT_COUNT
+} InputSlot;
+
+typedef struct { const char *name; size_t offset; } InputDescriptor;
+static const InputDescriptor input_descriptors[] = {
+#define INPUT_DESCRIPTOR(name) [INPUT_##name] = {#name, offsetof(RegisterInputsYaml, name)},
+  REGISTER_INPUTS(INPUT_DESCRIPTOR)
+#undef INPUT_DESCRIPTOR
+};
+#undef REGISTER_INPUTS
+
+static const InputSlot single_inputs[] = {
+  INPUT_value,
+};
+static const InputSlot gps_inputs[] = {
+  INPUT_latitude,
+  INPUT_longitude,
+  INPUT_speed,
+  INPUT_altitude,
+  INPUT_satellite_count,
+  INPUT_status,
+  INPUT_heading_motion,
+  INPUT_vehicle_motion,
+  INPUT_acceleration_x,
+  INPUT_acceleration_y,
+  INPUT_acceleration_z,
+  INPUT_utc_year,
+  INPUT_utc_month,
+  INPUT_utc_day,
+  INPUT_utc_hour,
+  INPUT_utc_minute,
+  INPUT_utc_second,
+};
+static const InputSlot tpms_inputs[] = {
+  INPUT_front_left_pressure,
+  INPUT_front_left_temperature,
+  INPUT_front_left_battery_voltage,
+  INPUT_front_right_pressure,
+  INPUT_front_right_temperature,
+  INPUT_front_right_battery_voltage,
+  INPUT_rear_left_pressure,
+  INPUT_rear_left_temperature,
+  INPUT_rear_left_battery_voltage,
+  INPUT_rear_right_pressure,
+  INPUT_rear_right_temperature,
+  INPUT_rear_right_battery_voltage,
+};
+
+static const InputSlot *panel_inputs(panel_type type, unsigned int *count) {
+  switch (type) {
+  case GPS_PANEL: *count = G_N_ELEMENTS(gps_inputs); return gps_inputs;
+  case TPMS_PANEL: *count = G_N_ELEMENTS(tpms_inputs); return tpms_inputs;
+  case RADIAL_PRESSURE_PANEL: case RADIAL_TEMPERATURE_PANEL:
+  case LINEAR_PRESSURE_PANEL: case LINEAR_TEMPERATURE_PANEL: case TEXT_PANEL:
+    *count = G_N_ELEMENTS(single_inputs); return single_inputs;
+  default: *count = 0; return NULL;
+  }
+}
+
+static char *input_get(const RegisterInputsYaml *inputs, InputSlot slot) {
+  return *(char *const *)((const char *)inputs + input_descriptors[slot].offset);
+}
+
+static void input_set(RegisterInputsYaml *inputs, InputSlot slot, char *symbol) {
+  *(char **)((char *)inputs + input_descriptors[slot].offset) = symbol;
+}
+
 typedef struct {
   panel_type type;
+  unsigned int registers_count;
+  unsigned int register_ids[RLAST - RZERO];
   int row_span, column_span;
   double min, max;
   unit_type units, pressure, temperature;
@@ -227,122 +345,150 @@ static bool read_span(const char *s, int *out) {
   return true;
 }
 
-static const char *validate_panel(const PanelYaml *y, PanelValidated *v) {
-  panel_type type = read_panel_type(y->type);
+static const char *validate_panel(const PanelYaml *y, PanelValidated *v, GHashTable *symbols) {
+  panel_type type = read_panel_type(y -> type);
   if (type == UNKNOWN_PANEL) return "unknown panel type";
-  if (y->row_index < 0 || y->column_index < 0 || y->layer_index < 0)
+  if (y -> row_index < 0 || y -> column_index < 0 || y -> layer_index < 0)
     return "negative panel index";
-  if (!read_span(y->row_span, &v->row_span) ||
-      !read_span(y->column_span, &v->column_span))
+  if (!read_span(y -> row_span, &v -> row_span) ||
+      !read_span(y -> column_span, &v -> column_span))
     return "panel spans must be positive integers";
-  if (y->row_index > INT_MAX - v->row_span ||
-      y->column_index > INT_MAX - v->column_span)
+  if (y -> row_index > INT_MAX - v -> row_span ||
+      y -> column_index > INT_MAX - v -> column_span)
     return "panel extent exceeds integer range";
   bool gauge = type == RADIAL_PRESSURE_PANEL || type == RADIAL_TEMPERATURE_PANEL ||
                type == LINEAR_PRESSURE_PANEL || type == LINEAR_TEMPERATURE_PANEL;
-  unsigned int expected = type == GPS_PANEL ? 17 : type == TPMS_PANEL ? 12 :
-                          type == INFO_PANEL ? 0 : 1;
-  if (y->registers_count != expected) return "incorrect register count for panel type";
-  for (unsigned int i = 0; i < y->registers_count; ++i)
-    if (y->registers[i] >= RLAST) return "invalid register ID";
+  unsigned int expected;
+  const InputSlot *slots = panel_inputs(type, &expected);
+  bool allowed[INPUT_COUNT] = {false};
+  v -> registers_count = expected;
+  for (unsigned int i = 0; i < expected; ++i) {
+    InputSlot slot = slots[i];
+    allowed[slot] = true;
+    const char *symbol = input_get(&y -> registers, slot);
+    if (!symbol) {
+      fprintf(stderr, "missing panel input: %s\n", input_descriptors[slot].name);
+      return "missing required panel input";
+    }
+    gpointer value = g_hash_table_lookup(symbols, symbol);
+    if (!value) {
+      fprintf(stderr, "undeclared register: %s\n", symbol);
+      return "undeclared register reference";
+    }
+    v -> register_ids[i] = GPOINTER_TO_UINT(value) - 1;
+  }
+  for (unsigned int i = 0; i < INPUT_COUNT; ++i) {
+    if (!allowed[i] && input_get(&y -> registers, i)) {
+      fprintf(stderr, "unexpected panel input: %s\n", input_descriptors[i].name);
+      return "input not supported by panel type";
+    }
+  }
   double min = 0, max = 0;
-  if (gauge && (!y->min_value || !y->max_value ||
-      !read_double(y->min_value, 0, &min) || !read_double(y->max_value, 0, &max) ||
+  if (gauge && (!y -> min_value || !y -> max_value ||
+      !read_double(y -> min_value, 0, &min) || !read_double(y -> max_value, 0, &max) ||
       min >= max)) return "gauge requires finite min_value < max_value";
-  if (y->output_format && !valid_format(y->output_format)) return "invalid output_format";
-  if (!isfinite(y->low_warn) || !isfinite(y->high_warn))
+  if (y -> output_format && !valid_format(y -> output_format)) return "invalid output_format";
+  if (!isfinite(y -> low_warn) || !isfinite(y -> high_warn))
     return "invalid warning threshold";
-  if (!read_color(y->foreground_color, &v->foreground_color) ||
-      !read_color(y->background_color, &v->background_color) ||
-      !read_color(y->timeout_warn_color, &v->timeout_warn_color) ||
-      !read_color(y->low_warn_color, &v->low_warn_color) ||
-      !read_color(y->high_warn_color, &v->high_warn_color)) return "invalid RGB color";
+  if (!read_color(y -> foreground_color, &v -> foreground_color) ||
+      !read_color(y -> background_color, &v -> background_color) ||
+      !read_color(y -> timeout_warn_color, &v -> timeout_warn_color) ||
+      !read_color(y -> low_warn_color, &v -> low_warn_color) ||
+      !read_color(y -> high_warn_color, &v -> high_warn_color)) return "invalid RGB color";
   /* Validate type-specific fields before assigning concrete panel members. */
   bool text = type == TEXT_PANEL;
   bool tpms = type == TPMS_PANEL;
-  if ((!gauge && (y->min_value || y->max_value)) ||
-      (!gauge && !text && (y->label || y->output_format)) ||
-      (tpms && y->units) ||
-      (!tpms && (y->pressure_units || y->temperature_units)))
+  if ((!gauge && (y -> min_value || y -> max_value)) ||
+      (!gauge && !text && (y -> label || y -> output_format)) ||
+      (tpms && y -> units) ||
+      (!tpms && (y -> pressure_units || y -> temperature_units)))
     return "parameter not supported by panel type";
 
   unit_type units = UNKNOWN_UNIT, pressure = UNKNOWN_UNIT, temperature = UNKNOWN_UNIT;
-  if (!read_units(y->units, &units) ||
-      !read_units(y->pressure_units, &pressure) ||
-      !read_units(y->temperature_units, &temperature))
+  if (!read_units(y -> units, &units) ||
+      !read_units(y -> pressure_units, &pressure) ||
+      !read_units(y -> temperature_units, &temperature))
     return "unknown units";
 
-  v->type = type; v->min = min; v->max = max;
-  v->units = units; v->pressure = pressure; v->temperature = temperature;
+  v -> type = type; v -> min = min; v -> max = max;
+  v -> units = units; v -> pressure = pressure; v -> temperature = temperature;
   return NULL;
 }
 
 static const char *construct_panel(const PanelYaml *y, const PanelValidated *v, Panel **out) {
-  panel_type type = v->type;
-  double min = v->min, max = v->max;
-  unit_type units = v->units, pressure = v->pressure, temperature = v->temperature;
+  panel_type type = v -> type;
+  double min = v -> min, max = v -> max;
+  unit_type units = v -> units, pressure = v -> pressure, temperature = v -> temperature;
   Panel *p = panel_create(type);
   if (!p) return "out of memory";
   *out = p;
-  p->row_index = y->row_index; p->column_index = y->column_index;
-  p->layer_index = y->layer_index;
-  p->row_span = v->row_span;
-  p->column_span = v->column_span;
-  p->border = y->border;
-  p->low_warn = y->low_warn;
-  p->high_warn = y->high_warn;
-  if (y->foreground_color) p->foreground_color = v->foreground_color;
-  if (y->background_color) p->background_color = v->background_color;
-  if (y->timeout_warn_color) p->timeout_warn_color = v->timeout_warn_color;
-  if (y->low_warn_color) p->low_warn_color = v->low_warn_color;
-  if (y->high_warn_color) p->high_warn_color = v->high_warn_color;
-  p->data_register_id_count = y->registers_count;
-  for (unsigned int i = 0; i < y->registers_count; ++i)
-    p->data_register_ids[i] = y->registers[i];
+  p -> row_index = y -> row_index; p -> column_index = y -> column_index;
+  p -> layer_index = y -> layer_index;
+  p -> row_span = v -> row_span;
+  p -> column_span = v -> column_span;
+  p -> border = y -> border;
+  p -> low_warn = y -> low_warn;
+  p -> high_warn = y -> high_warn;
+  if (y -> foreground_color) p -> foreground_color = v -> foreground_color;
+  if (y -> background_color) p -> background_color = v -> background_color;
+  if (y -> timeout_warn_color) p -> timeout_warn_color = v -> timeout_warn_color;
+  if (y -> low_warn_color) p -> low_warn_color = v -> low_warn_color;
+  if (y -> high_warn_color) p -> high_warn_color = v -> high_warn_color;
+  p -> data_register_id_count = v -> registers_count;
+  for (unsigned int i = 0; i < v -> registers_count; ++i)
+    p -> data_register_ids[i] = v -> register_ids[i];
   switch (type) {
   case RADIAL_PRESSURE_PANEL:
   case RADIAL_TEMPERATURE_PANEL: {
     RadialPanel *r = (RadialPanel *)p;
-    r->min = min;
-    r->max = max;
-    if (y->units) r->units = units;
-    if (y->label) g_strlcpy(r->label, y->label, sizeof r->label);
-    if (y->output_format) g_strlcpy(r->output_format, y->output_format, sizeof r->output_format);
+    r -> min = min;
+    r -> max = max;
+    if (y -> units) r -> units = units;
+    if (y -> label) g_strlcpy(r -> label, y -> label, sizeof r -> label);
+    if (y -> output_format) g_strlcpy(r -> output_format, y -> output_format, sizeof r -> output_format);
     break;
   }
   case LINEAR_PRESSURE_PANEL:
   case LINEAR_TEMPERATURE_PANEL: {
     LinearPanel *l = (LinearPanel *)p;
-    l->min = min;
-    l->max = max;
-    if (y->units) l->units = units;
-    if (y->label) g_strlcpy(l->label, y->label, sizeof l->label);
-    if (y->output_format) g_strlcpy(l->output_format, y->output_format, sizeof l->output_format);
+    l -> min = min;
+    l -> max = max;
+    if (y -> units) l -> units = units;
+    if (y -> label) g_strlcpy(l -> label, y -> label, sizeof l -> label);
+    if (y -> output_format) g_strlcpy(l -> output_format, y -> output_format, sizeof l -> output_format);
     break;
   }
   case TEXT_PANEL: {
     TextPanel *t = (TextPanel *)p;
-    if (y->units) t->units = units;
-    if (y->label) g_strlcpy(t->label, y->label, sizeof t->label);
-    if (y->output_format) g_strlcpy(t->output_format, y->output_format, sizeof t->output_format);
+    if (y -> units) t -> units = units;
+    if (y -> label) g_strlcpy(t -> label, y -> label, sizeof t -> label);
+    if (y -> output_format) g_strlcpy(t -> output_format, y -> output_format, sizeof t -> output_format);
     break;
   }
   case GPS_PANEL:
-    if (y->units) ((GPSPanel *)p)->units = units;
+    if (y -> units) ((GPSPanel *)p) -> units = units;
     break;
   case INFO_PANEL:
-    if (y->units) ((InfoPanel *)p)->units = units;
+    if (y -> units) ((InfoPanel *)p) -> units = units;
     break;
   case TPMS_PANEL: {
     TPMSPanel *t = (TPMSPanel *)p;
-    if (y->pressure_units) t->pressure_units = pressure;
-    if (y->temperature_units) t->temperature_units = temperature;
+    if (y -> pressure_units) t -> pressure_units = pressure;
+    if (y -> temperature_units) t -> temperature_units = temperature;
     break;
   }
   default:
     return "unknown panel type";
   }
   return NULL;
+}
+
+/* Register symbols are case-sensitive ASCII identifiers. */
+static bool valid_register_name(const char *name) {
+  if (!name || !(g_ascii_isalpha(*name) || *name == '_')) return false;
+  for (++name; *name; ++name)
+    if (!(g_ascii_isalnum(*name) || *name == '_')) return false;
+  return true;
 }
 
 bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **timeouts) {
@@ -352,42 +498,58 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   if (err != CYAML_OK) {
     fprintf(stderr, "%s: %s\n", path, cyaml_strerror(err)); return false;
   }
-  unsigned int n = root->sensors_count, np = root->panels_count;
+  unsigned int n = root -> sensors_count, np = root -> panels_count;
   bool ok = false;
-  Sensor *validated = calloc(n ? n : 1, sizeof(*validated));
-  PanelValidated *pv = calloc(np ? np : 1, sizeof(*pv));
+  GHashTable *symbols = g_hash_table_new(g_str_hash, g_str_equal);
+  Sensor *validated = NULL;
+  PanelValidated *pv = NULL;
   gint64 *times = NULL;
+  if (n > RLAST - RZERO) {
+    fprintf(stderr, "%s: too many sensor registers (maximum %d)\n", path, RLAST - RZERO);
+    goto cleanup;
+  }
+  validated = calloc(n ? n : 1, sizeof(*validated));
+  pv = calloc(np ? np : 1, sizeof(*pv));
   if (!validated || !pv) goto oom;
   for (unsigned int i = 0; i < n; ++i) {
-    const char *problem = validate_sensor(&root->sensors[i], &validated[i]);
+    const char *symbol = root -> sensors[i].reg;
+    if (!valid_register_name(symbol) || g_hash_table_contains(symbols, symbol)) {
+      fprintf(stderr, "%s: sensors[%u]: invalid or duplicate register symbol: %s\n",
+              path, i, symbol);
+      goto cleanup;
+    }
+    /* Store id + 1 so register zero is distinguishable from a missing key. */
+    g_hash_table_insert(symbols, root -> sensors[i].reg, GUINT_TO_POINTER(i + 1));
+    validated[i].data_register_id = i;
+    const char *problem = validate_sensor(&root -> sensors[i], &validated[i]);
     if (problem) {
-      fprintf(stderr, "%s: sensors[%u] (%s): %s\n", path, i, root->sensors[i].name, problem);
+      fprintf(stderr, "%s: sensors[%u] (%s): %s\n", path, i, root -> sensors[i].name, problem);
       goto cleanup;
     }
   }
   for (unsigned int i = 0; i < np; ++i) {
-    const char *problem = validate_panel(&root->panels[i], &pv[i]);
+    const char *problem = validate_panel(&root -> panels[i], &pv[i], symbols);
     if (problem) {
-      fprintf(stderr, "%s: panels[%u] (%s): %s\n", path, i, root->panels[i].type, problem);
+      fprintf(stderr, "%s: panels[%u] (%s): %s\n", path, i, root -> panels[i].type, problem);
       goto cleanup;
     }
   }
   /* Layers at the same anchor share one drawing area. Other rectangles
    * must be disjoint. Extents are exclusive and already range checked. */
   for (unsigned int i = 0; i < np; ++i) {
-    const PanelYaml *a = &root->panels[i];
+    const PanelYaml *a = &root -> panels[i];
     for (unsigned int j = 0; j < i; ++j) {
-      const PanelYaml *b = &root->panels[j];
+      const PanelYaml *b = &root -> panels[j];
       const char *problem = NULL;
-      if (a->row_index == b->row_index && a->column_index == b->column_index) {
+      if (a -> row_index == b -> row_index && a -> column_index == b -> column_index) {
         if (pv[i].row_span != pv[j].row_span || pv[i].column_span != pv[j].column_span)
           problem = "rotation group has inconsistent spans";
-        else if (a->layer_index == b->layer_index)
+        else if (a -> layer_index == b -> layer_index)
           problem = "duplicate layer index in rotation group";
-      } else if (a->row_index < b->row_index + pv[j].row_span &&
-                 b->row_index < a->row_index + pv[i].row_span &&
-                 a->column_index < b->column_index + pv[j].column_span &&
-                 b->column_index < a->column_index + pv[i].column_span) {
+      } else if (a -> row_index < b -> row_index + pv[j].row_span &&
+                 b -> row_index < a -> row_index + pv[i].row_span &&
+                 a -> column_index < b -> column_index + pv[j].column_span &&
+                 b -> column_index < a -> column_index + pv[i].column_span) {
         problem = "panel rectangles overlap";
       }
       if (problem) {
@@ -397,20 +559,20 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
     }
   }
   /* No runtime objects or register changes until all validation succeeds. */
-  cfg->sensors = calloc(n ? n : 1, sizeof(*cfg->sensors));
-  cfg->panels = calloc(np ? np : 1, sizeof(*cfg->panels));
+  cfg -> sensors = calloc(n ? n : 1, sizeof(*cfg -> sensors));
+  cfg -> panels = calloc(np ? np : 1, sizeof(*cfg -> panels));
   times = calloc(n ? n : 1, sizeof(*times));
-  if (!cfg->sensors || !cfg->panels || !times) goto oom;
+  if (!cfg -> sensors || !cfg -> panels || !times) goto oom;
   for (unsigned int i = 0; i < n; ++i) {
-    cfg->sensors[i] = validated[i];
-    cfg->sensor_count++;
-    if (construct_sensor(&root->sensors[i], &cfg->sensors[i])) goto oom;
-    times[i] = root->sensors[i].timeout;
+    cfg -> sensors[i] = validated[i];
+    cfg -> sensor_count++;
+    if (construct_sensor(&root -> sensors[i], &cfg -> sensors[i])) goto oom;
+    times[i] = root -> sensors[i].timeout;
   }
   for (unsigned int i = 0; i < np; ++i) {
-    cfg->panel_count++;
-    if (construct_panel(&root->panels[i], &pv[i], &cfg->panels[i])) goto oom;
-    if (!panel_finalize(cfg->panels[i])) goto oom;
+    cfg -> panel_count++;
+    if (construct_panel(&root -> panels[i], &pv[i], &cfg -> panels[i])) goto oom;
+    if (!panel_finalize(cfg -> panels[i])) goto oom;
   }
   *timeouts = times;
   ok = true;
@@ -421,6 +583,7 @@ cleanup:
   if (!ok) free(times);
   free(validated);
   free(pv);
+  g_hash_table_destroy(symbols);
   cyaml_free(&cyaml_config, &root_schema, root, 0);
   return ok;
 }
@@ -437,93 +600,99 @@ typedef struct {
 } PanelSave;
 
 static void export_sensor(const Sensor *s, SensorYaml *y, SensorSave *b) {
-  g_snprintf(b->id, sizeof b->id, "0x%x", s->can_id);
-  y->name = s->name;
-  y->can_id = b->id;
-  y->can_data_offset = s->can_data_offset;
-  y->can_data_width = s->can_data_width;
-  y->reg = s->data_register_id;
-  y->timeout = register_get_timeout(s->data_register_id);
-  y->scale = g_ascii_dtostr(b->scale, sizeof b->scale, s->scale);
-  y->offset = s->offset;
-  y->is_signed = s->is_signed;
-  y->little_endian = s->little_endian;
-  y->multiplexed = s->multiplexed;
-  y->multiplexer_offset = s->multiplexer_offset;
-  y->multiplexer_value = s->multiplexer_value;
-  if (s->n_values) {
-    y->x_values = s->x_values;
-    y->y_values = s->y_values;
-    y->x_values_count = y->y_values_count = (unsigned int)s->n_values;
+  g_snprintf(b -> id, sizeof b -> id, "0x%x", s -> can_id);
+  y -> name = s -> name;
+  y -> can_id = b -> id;
+  y -> can_data_offset = s -> can_data_offset;
+  y -> can_data_width = s -> can_data_width;
+  y -> reg = s -> register_name;
+  y -> timeout = register_get_timeout(s -> data_register_id);
+  y -> scale = g_ascii_dtostr(b -> scale, sizeof b -> scale, s -> scale);
+  y -> offset = s -> offset;
+  y -> is_signed = s -> is_signed;
+  y -> little_endian = s -> little_endian;
+  y -> multiplexed = s -> multiplexed;
+  y -> multiplexer_offset = s -> multiplexer_offset;
+  y -> multiplexer_value = s -> multiplexer_value;
+  if (s -> n_values) {
+    y -> x_values = s -> x_values;
+    y -> y_values = s -> y_values;
+    y -> x_values_count = y -> y_values_count = (unsigned int)s -> n_values;
   }
 }
 
-static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b) {
-  y->type = string_from_panel_type_enum(p->type);
-  y->row_index = p->row_index;
-  y->column_index = p->column_index;
-  y->layer_index = p->layer_index;
-  if (p->row_span != 1) {
-    g_snprintf(b->row_span, sizeof b->row_span, "%d", p->row_span);
-    y->row_span = b->row_span;
+static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b,
+                         char *const *symbols) {
+  y -> type = string_from_panel_type_enum(p -> type);
+  y -> row_index = p -> row_index;
+  y -> column_index = p -> column_index;
+  y -> layer_index = p -> layer_index;
+  if (p -> row_span != 1) {
+    g_snprintf(b -> row_span, sizeof b -> row_span, "%d", p -> row_span);
+    y -> row_span = b -> row_span;
   }
-  if (p->column_span != 1) {
-    g_snprintf(b->column_span, sizeof b->column_span, "%d", p->column_span);
-    y->column_span = b->column_span;
+  if (p -> column_span != 1) {
+    g_snprintf(b -> column_span, sizeof b -> column_span, "%d", p -> column_span);
+    y -> column_span = b -> column_span;
   }
-  y->border = p->border;
-  y->low_warn = p->low_warn;
-  y->high_warn = p->high_warn;
-  const int colors[] = {p->foreground_color, p->background_color,
-    p->timeout_warn_color, p->low_warn_color, p->high_warn_color};
+  y -> border = p -> border;
+  y -> low_warn = p -> low_warn;
+  y -> high_warn = p -> high_warn;
+  const int colors[] = {p -> foreground_color, p -> background_color,
+    p -> timeout_warn_color, p -> low_warn_color, p -> high_warn_color};
   for (unsigned int i = 0; i < G_N_ELEMENTS(colors); ++i)
-    g_snprintf(b->colors[i], sizeof b->colors[i], "0x%x", (unsigned int)colors[i]);
-  y->foreground_color = b->colors[0];
-  y->background_color = b->colors[1];
-  y->timeout_warn_color = b->colors[2];
-  y->low_warn_color = b->colors[3];
-  y->high_warn_color = b->colors[4];
-  y->registers_count = p->data_register_id_count;
-  if (y->registers_count)
-    y->registers = (unsigned int *)p->data_register_ids;
-  switch (p->type) {
+    g_snprintf(b -> colors[i], sizeof b -> colors[i], "0x%x", (unsigned int)colors[i]);
+  y -> foreground_color = b -> colors[0];
+  y -> background_color = b -> colors[1];
+  y -> timeout_warn_color = b -> colors[2];
+  y -> low_warn_color = b -> colors[3];
+  y -> high_warn_color = b -> colors[4];
+  unsigned int expected;
+  const InputSlot *slots = panel_inputs(p -> type, &expected);
+  if (p -> data_register_id_count != expected) return false;
+  for (unsigned int i = 0; i < expected; ++i) {
+    unsigned int id = p -> data_register_ids[i];
+    if (id >= RLAST || !symbols[id]) return false;
+    input_set(&y -> registers, slots[i], symbols[id]);
+  }
+  switch (p -> type) {
   case RADIAL_PRESSURE_PANEL:
   case RADIAL_TEMPERATURE_PANEL: {
     const RadialPanel *r = (const RadialPanel *)p;
-    y->min_value = g_ascii_dtostr(b->min, sizeof b->min, r->min);
-    y->max_value = g_ascii_dtostr(b->max, sizeof b->max, r->max);
-    y->label = (char *)r->label;
-    y->output_format = (char *)r->output_format;
-    y->units = str_from_unit_enum(r->units);
+    y -> min_value = g_ascii_dtostr(b -> min, sizeof b -> min, r -> min);
+    y -> max_value = g_ascii_dtostr(b -> max, sizeof b -> max, r -> max);
+    y -> label = (char *)r -> label;
+    y -> output_format = (char *)r -> output_format;
+    y -> units = str_from_unit_enum(r -> units);
     break;
   }
   case LINEAR_PRESSURE_PANEL:
   case LINEAR_TEMPERATURE_PANEL: {
     const LinearPanel *l = (const LinearPanel *)p;
-    y->min_value = g_ascii_dtostr(b->min, sizeof b->min, l->min);
-    y->max_value = g_ascii_dtostr(b->max, sizeof b->max, l->max);
-    y->label = (char *)l->label;
-    y->output_format = (char *)l->output_format;
-    y->units = str_from_unit_enum(l->units);
+    y -> min_value = g_ascii_dtostr(b -> min, sizeof b -> min, l -> min);
+    y -> max_value = g_ascii_dtostr(b -> max, sizeof b -> max, l -> max);
+    y -> label = (char *)l -> label;
+    y -> output_format = (char *)l -> output_format;
+    y -> units = str_from_unit_enum(l -> units);
     break;
   }
   case TEXT_PANEL: {
     const TextPanel *t = (const TextPanel *)p;
-    y->label = (char *)t->label;
-    y->output_format = (char *)t->output_format;
-    y->units = str_from_unit_enum(t->units);
+    y -> label = (char *)t -> label;
+    y -> output_format = (char *)t -> output_format;
+    y -> units = str_from_unit_enum(t -> units);
     break;
   }
   case GPS_PANEL:
-    y->units = str_from_unit_enum(((const GPSPanel *)p)->units);
+    y -> units = str_from_unit_enum(((const GPSPanel *)p) -> units);
     break;
   case INFO_PANEL:
-    y->units = str_from_unit_enum(((const InfoPanel *)p)->units);
+    y -> units = str_from_unit_enum(((const InfoPanel *)p) -> units);
     break;
   case TPMS_PANEL: {
     const TPMSPanel *t = (const TPMSPanel *)p;
-    y->pressure_units = str_from_unit_enum(t->pressure_units);
-    y->temperature_units = str_from_unit_enum(t->temperature_units);
+    y -> pressure_units = str_from_unit_enum(t -> pressure_units);
+    y -> temperature_units = str_from_unit_enum(t -> temperature_units);
     break;
   }
   default:
@@ -533,11 +702,11 @@ static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b) {
 }
 
 bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
-  if (!fp || !cfg || cfg->sensor_count < 0 || cfg->panel_count < 0)
+  if (!fp || !cfg || cfg -> sensor_count < 0 || cfg -> panel_count < 0)
     return false;
   RootYaml root = {0};
-  root.sensors_count = (unsigned int)cfg->sensor_count;
-  root.panels_count = (unsigned int)cfg->panel_count;
+  root.sensors_count = (unsigned int)cfg -> sensor_count;
+  root.panels_count = (unsigned int)cfg -> panel_count;
   size_t ns = root.sensors_count ? root.sensors_count : 1;
   size_t np = root.panels_count ? root.panels_count : 1;
   root.sensors = calloc(ns, sizeof *root.sensors);
@@ -551,11 +720,20 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
     fprintf(stderr, "YAML export: out of memory\n");
     goto cleanup;
   }
-  for (unsigned int i = 0; i < root.sensors_count; ++i)
-    export_sensor(&cfg->sensors[i], &root.sensors[i], &sb[i]);
+  char *symbols[RLAST - RZERO] = {0};
+  for (unsigned int i = 0; i < root.sensors_count; ++i) {
+    const Sensor *sensor = &cfg -> sensors[i];
+    unsigned int id = sensor -> data_register_id;
+    if (id >= RLAST || symbols[id] || !valid_register_name(sensor -> register_name)) {
+      fprintf(stderr, "YAML export: invalid sensor register at index %u\n", i);
+      goto cleanup;
+    }
+    symbols[id] = sensor -> register_name;
+    export_sensor(sensor, &root.sensors[i], &sb[i]);
+  }
   for (unsigned int i = 0; i < root.panels_count; ++i) {
-    if (!export_panel(cfg->panels[i], &root.panels[i], &pb[i])) {
-      fprintf(stderr, "YAML export: unknown panel type at index %u\n", i);
+    if (!export_panel(cfg -> panels[i], &root.panels[i], &pb[i], symbols)) {
+      fprintf(stderr, "YAML export: invalid panel type or register at index %u\n", i);
       goto cleanup;
     }
   }

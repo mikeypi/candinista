@@ -36,35 +36,11 @@ static int comp_sensors(const void *elem1, const void *elem2) {
     return s1 -> can_id > s2 -> can_id ? 1 : -1;
   if (s1 -> can_data_offset != s2 -> can_data_offset)
     return s1 -> can_data_offset > s2 -> can_data_offset ? 1 : -1;
-  if (s1 -> can_data_offset != s2 -> can_data_offset)
-    return s1 -> can_data_offset > s2 -> can_data_offset ? 1 : -1;
   return 0;
 }
 
 void configuration_build_tables(Configuration *cfg) {
   qsort(cfg -> panels, cfg -> panel_count, sizeof(Panel *), comp_panels);
-
-  Panel **p = cfg -> panels;
-  while (p < cfg -> panels + cfg -> panel_count) {
-    Panel **q = p;
-
-    while (q < cfg -> panels + cfg -> panel_count) {
-      (*q) -> visible = 0;
-
-      if ((q - p) == 0) {
-        (*q) -> visible = 1;
-      }
-
-      if (((*p) -> row_index != (*q) -> row_index) ||
-          ((*p) -> column_index != (*q) -> column_index)) {
-        break;
-      }
-
-      q++;
-    }
-
-    p = q;
-  }
 
   qsort(cfg -> sensors, cfg -> sensor_count, sizeof(Sensor), comp_sensors);
 
@@ -87,6 +63,7 @@ void configuration_free(Configuration *d) {
   for (int i = 0; i < d->panel_count; ++i) panel_destroy(d->panels[i]);
   for (int i = 0; i < d->sensor_count; ++i) {
     free(d->sensors[i].name);
+    free(d->sensors[i].register_name);
     free(d->sensors[i].x_values);
     free(d->sensors[i].y_values);
   }

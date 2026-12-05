@@ -53,149 +53,12 @@
 #include <sys/time.h>
 
 #include "candinista.h"
-#include "sensor.h"
+#include "can-decode.h"
 #include "panel.h"
 #include "configuration.h"
 #include "datalogging.h"
 
 Configuration *cfg;
-
-Sensor *get_first_sensor_for_can_id(uint32_t can_id) {
-  return g_hash_table_lookup(cfg -> sensor_hash_table, GINT_TO_POINTER(can_id));
-}
-
-/*
- * Called when there is can data ready to be read. Read it from the frame, interpolate and convert if required
- * and update the corresponding display widgets.
- */
-static int
-process_can_frame (struct can_frame* frame)
-{
-    /*
-     * 1) CAN Data is ready and has been read
-     * 2) Find each sensor group with matching CAN ID in turn
-     * 3) for each matching sensor group, find the linked panel group and then
-     * use that to find the current panel 4) for each sensor in the sensor
-     * group, retrieve the corresponding CAN data and send to the current panel
-     * 4a) have to make sure that ids match so that not all panels have to use
-     *      all sensors
-     * 4b) have to send multiplexing data (and can_id for some reason)
-     */
-
-    if (frame -> can_id & (CAN_RTR_FLAG | CAN_ERR_FLAG)) {
-        return (FALSE);
-    }
-
-    if (data_logging) {
-        log_data (frame);
-    }
-    
-    uint32_t can_id;
-
-    if (frame -> can_id & CAN_EFF_FLAG) {
-        /* Extended frame */
-        can_id = frame -> can_id & CAN_EFF_MASK;
-    } else {
-        /* Standard frame */
-        can_id = frame -> can_id & CAN_SFF_MASK;
-    }
-
-    Sensor *s;
-
-    if (NULL == (s = get_first_sensor_for_can_id (can_id))) {
-        return (FALSE);
-    }
-    
-    unsigned int ids[RLAST];
-    double values[RLAST];
-    unsigned int count = 0;
-
-    while ((s < cfg -> sensors + cfg -> sensor_count)) {
-
-        if (s -> can_id != can_id) {
-            break;
-        }
-
-        if (s -> multiplexed) {
-            int m = s -> multiplexer_offset;
-            
-            if (m < 0 || m >= frame -> len) {
-                return FALSE;
-            }
-
-            if (frame -> data[m] != s -> multiplexer_value) {
-                s++;
-                continue;
-            }
-        }
-
-        /* reaching here means that a sensor with matching CAN_ID has been located. */
-        int offset = sensor_get_can_data_offset (s);
-        int width = sensor_get_can_data_width(s);
-
-        if (offset < 0 || width < 1 || width > 4 || offset + width > CAN_MAX_DLEN || offset + width > frame -> len) {
-            fprintf(
-                stderr,
-                "Unsupported CAN BUS field width %d or offset %d for CAN ID %x\n",
-                width, offset, s -> can_id);
-            return FALSE;
-        }
-    
-        uint32_t x = 0;
-
-        if (!s -> little_endian) {
-            for (int i = 0; i < width; i++) {
-                x = (x << 8) | frame -> data[offset + i];
-            }
-        } else {
-            for (int i = 0; i < width; i++) {
-                x |= (uint32_t) frame -> data[offset + i] << (8 * i);
-            }
-        }
-
-        /* Convert to signed or unsigned engineering value. */
-
-        double value = (double) x;
-
-        if (s -> is_signed) {
-            int bits = width * 8;
-
-            if (x & (UINT32_C(1) << (bits - 1))) {
-                value -= (double) (UINT64_C(1) << bits);
-            }
-        }
-
-        if (0 != sensor_get_n_values (s)) {
-            /* apply interpolation */
-            value = linear_interpolate (value,
-                                        sensor_get_x_values (s),
-                                        sensor_get_y_values (s),
-                                        sensor_get_n_values (s));
-        }
-
-        value *= sensor_get_scale (s);
-        value += sensor_get_offset (s);
-
-        if (s -> data_register_id >= RLAST)
-            return FALSE;
-
-        {
-            unsigned int i;
-            for (i = 0; i < count; i++) {
-                if (ids[i] == s -> data_register_id)
-                    break;
-            }
-            if (i == count)
-                ids[count++] = s -> data_register_id;
-            values[i] = value;
-        }
-
-        s++;
-    }
-
-    register_write_group(ids, count, values);
-    return TRUE;
-}
 
 static int open_can_socket(void)
 {
@@ -289,7 +152,9 @@ static gpointer can_thread(gpointer user_data)
                 ssize_t n = read(s, &frame, sizeof(frame));
 
                 if (n == sizeof(frame)) {
-                    process_can_frame(&frame);
+                    if (data_logging && !(frame.can_id & (CAN_RTR_FLAG | CAN_ERR_FLAG)))
+                        log_data(&frame);
+                    can_process_frame(cfg, &frame);
                 } else {
                     g_warning("Unexpected CAN frame size: %zd", n);
                 }
@@ -305,37 +170,31 @@ static gpointer can_thread(gpointer user_data)
 }
 
 
-Panel**
+/* Panels are sorted by row, column and layer during configuration setup. */
+static bool
+same_panel_cell (const Panel* p, const Panel* q)
+{
+    return p -> row_index == q -> row_index &&
+           p -> column_index == q -> column_index;
+}
+
+static Panel**
 activate_next_panel (Panel** p)
 {
-
     Panel** q = p + 1;
-        
-    while (q < cfg -> panels + cfg -> panel_count) {
-        if (((*p) -> row_index == (*q) -> row_index)
-            && ((*p) -> column_index == (*q) -> column_index)) {
-            break;
-        }
-        
-        q++;
+
+    if (q < cfg -> panels + cfg -> panel_count &&
+        same_panel_cell (*p, *q)) {
+        return q;
     }
 
-    if (q == (cfg -> panels + cfg -> panel_count)) {
-        q = cfg -> panels;
-        while (q <= p) {
-            if (((*p) -> row_index == (*q) -> row_index)
-                && ((*p) -> column_index == (*q) -> column_index)) {
-                break;
-            }
-        
-            q++;
-        }
+    /* Wrap to the first layer in this cell. */
+    q = p;
+    while (q > cfg -> panels && same_panel_cell (*p, *(q - 1))) {
+        q--;
     }
 
-    (*p) -> visible = 0;
-    (*q) -> visible = 1;
-    
-    return (q);
+    return q;
 }
 
 
@@ -438,7 +297,7 @@ activate (GtkApplication* app,
 
     while (p < cfg -> panels + cfg -> panel_count) {
 
-        if (0 == (*p) -> visible) {
+        if (p > cfg -> panels && same_panel_cell (*p, *(p - 1))) {
             p++;
             continue;
         }
