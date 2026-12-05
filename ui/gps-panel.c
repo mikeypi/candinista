@@ -94,8 +94,12 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   double yy;
   char abuf[80];
 
-  draw_panel_background(cr, &rp -> base, width, height);
-  draw_panel_border(cr, &rp -> base, width, height);
+  if (!begin_panel_draw(cr, &rp->base, width, height))
+    return;
+
+  if (!begin_panel_content(cr, width, height, 340.0, 300.0,
+                           rp->base.data_register_id_count >= 17))
+    return;
 
   set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 45);
   cairo_set_line_width(cr, 1.0);
@@ -105,8 +109,6 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   xx = 50;
   yy = 43;
 
-  if (rp->base.data_register_id_count < 17)
-    return;
 
   const unsigned int left[] = {0, 1, 2, 6, 7, 3};
   for (unsigned int i = 0; i < 6; i++) {
@@ -151,34 +153,21 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   xx = 100;
   yy = 43;
 
-  draw_text(cr, (int)(xx), (int)(yy), labels[0], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[1], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[2], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[3], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[4], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[5], TEXT_LEFT);
-  yy += delta_y;
+  for (unsigned int i = 0; i <= 5; i++) {
+    draw_text(cr, (int)xx, (int)yy, labels[i], TEXT_LEFT);
+    yy += delta_y;
+  }
 
   xx = 250;
   yy = 43;
 
-  draw_text(cr, (int)(xx), (int)(yy), labels[6], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[7], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[8], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[9], TEXT_LEFT);
-  yy += delta_y;
-  draw_text(cr, (int)(xx), (int)(yy), labels[10], TEXT_LEFT);
-  yy += delta_y;
+  for (unsigned int i = 6; i <= 10; i++) {
+    draw_text(cr, (int)xx, (int)yy, labels[i], TEXT_LEFT);
+    yy += delta_y;
+  }
 
   cairo_stroke(cr);
+  cairo_restore(cr);
 }
 
 static const struct PanelVTable gps_vtable = {

@@ -58,10 +58,22 @@ extern void rounded_rectangle(cairo_t *, double, double, double, double,
 
 extern void set_rgba(cairo_t *cr, unsigned int color, double alpha);
 
+/* Apply a centered, uniform transform. Caller saves/restores the context.
+ * Returns false for invalid dimensions, without modifying the context. */
+extern bool cairo_scale_to_fit(cairo_t *cr, double width, double height,
+                               double logical_width, double logical_height);
+
 extern void draw_panel_background(cairo_t *cr, const Panel *p, int width,
                                   int height);
 
 extern void draw_panel_border(cairo_t *cr, const Panel *p, int width,
                               int height);
+
+/* On success, caller owns one saved Cairo state and must restore it. */
+extern bool begin_panel_draw(cairo_t *, const Panel *, int, int);
+/* Requires a successful begin_panel_draw; restores state on failure. */
+extern bool begin_panel_content(cairo_t *, int, int, double, double, bool);
+/* Align ink bounds (including side bearings), retaining the baseline. */
+extern void draw_ink_aligned_text(cairo_t *, double, double, const char *, bool);
 
 #endif

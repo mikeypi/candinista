@@ -17,9 +17,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # -----------------------------
 add_library(candinsta_shared STATIC
     # Config / serialization
-    ${CMAKE_CURRENT_SOURCE_DIR}/config/yaml-loader.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/config/configuration.c
     ${CMAKE_CURRENT_SOURCE_DIR}/config/cyaml-config.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/config/yaml-printer.c
 
     # UI / Cairo panel renderers
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/cairo-misc.c

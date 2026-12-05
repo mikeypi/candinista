@@ -40,8 +40,15 @@
 #include <unistd.h>
 
 #include "candinista.h"
-#include "yaml-loader.h"
-#include "yaml-printer.h"
+#include "configuration.h"
+
+
+static void sensor_print_config(FILE *fp, Configuration *cfg) {
+  for (int i = 0; i < cfg->sensor_count; i++) {
+    sensor_print(fp, &cfg->sensors[i]);
+    fprintf(fp, "\n");
+  }
+}
 
 int data_logging = 0;
 

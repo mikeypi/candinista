@@ -57,6 +57,7 @@ Panel *panel_create(panel_type type) {
   if (!p)
     return NULL;
   p->type = type;
+  p->row_span = p->column_span = 1;
   p->background_color = DEFAULT_BACKGROUND_RGB;
   p->foreground_color = DEFAULT_FOREGROUND_RGB;
   p->high_warn_color = DEFAULT_HIGH_WARN_RGB;
@@ -64,9 +65,14 @@ Panel *panel_create(panel_type type) {
   return p;
 }
 
-void panel_finalize(Panel *p) {
-  if (p->vtable->finalize)
-    p->vtable->finalize(p);
+bool panel_finalize(Panel *p) {
+  return !p->vtable->finalize || p->vtable->finalize(p);
+}
+
+void panel_destroy(Panel *p) {
+  if (!p) return;
+  if (p->vtable->destroy) p->vtable->destroy(p);
+  free(p);
 }
 
 int get_fg_color(const Panel *g, const double value) {

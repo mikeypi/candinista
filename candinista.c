@@ -55,8 +55,7 @@
 #include "candinista.h"
 #include "sensor.h"
 #include "panel.h"
-#include "yaml-loader.h"
-#include "yaml-printer.h"
+#include "configuration.h"
 #include "datalogging.h"
 
 Configuration *cfg;
@@ -433,6 +432,7 @@ activate (GtkApplication* app,
                           GTK_WIDGET (grid));
 
     gtk_grid_set_column_homogeneous (grid, TRUE);
+    gtk_grid_set_row_homogeneous (grid, TRUE);
 
     Panel** p = cfg -> panels;
 
@@ -485,7 +485,8 @@ activate (GtkApplication* app,
             GTK_WIDGET (drawing_area),
             (*p) -> column_index,
             (*p) -> row_index,
-            1, 1);
+            (*p) -> column_span,
+            (*p) -> row_span);
 
         p++;
     }
@@ -511,12 +512,12 @@ main (int argc, char** argv) {
     
     get_environment_variables ();
 
-    if (NULL == (cfg = configuration_load_yaml (config_file_name))) {
+    if (NULL == (cfg = configuration_load (config_file_name))) {
         fprintf (stderr, "unable to parse config file %s\n", config_file_name);
         exit (-1);
     }
   
-    cfg_build_tables (cfg);
+    configuration_build_tables (cfg);
 
     while (-1 != (option = getopt (argc, argv, "dgpr"))) {
         switch (option) {
@@ -524,9 +525,11 @@ main (int argc, char** argv) {
             data_logging = 1;
             break;
       
-        case 'p':
-            exit (configuration_print (stdout, cfg) ? EXIT_SUCCESS : EXIT_FAILURE);
-            break;
+        case 'p': {
+            int result = configuration_save(stdout, cfg) ? EXIT_SUCCESS : EXIT_FAILURE;
+            configuration_free(cfg);
+            return result;
+        }
 
         default:
             fprintf (stderr,
@@ -536,7 +539,8 @@ main (int argc, char** argv) {
                      "\t -p: print yaml database\n"
                      "\t -r: print raw sensor values\n", argv[0]);
 
-            exit (-1);
+            configuration_free(cfg);
+            return EXIT_FAILURE;
         }
     }
 
@@ -550,7 +554,9 @@ main (int argc, char** argv) {
 
     if (pipe(shutdown_pipe) == -1) {
         perror("pipe");
-        exit(EXIT_FAILURE);
+        g_object_unref(app);
+        configuration_free(cfg);
+        return EXIT_FAILURE;
     }
     
     GThread *reader = g_thread_new("can-reader",
@@ -573,7 +579,7 @@ main (int argc, char** argv) {
 
     g_object_unref(app);
 
-    cfg_free(cfg);
+    configuration_free(cfg);
 
     return status;
 }

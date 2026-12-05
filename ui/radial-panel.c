@@ -11,6 +11,8 @@
 #include "panel_specs.h"
 #include "units.h"
 
+/* Existing gauge geometry was designed around a 300 x 300 cell. */
+#define RADIAL_LOGICAL_SIZE 300.0
 #define XOFFSET 0
 #define YOFFSET 10
 
@@ -26,20 +28,22 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   assert(NULL != rp);
 
 
-  if (!rp->sample.available)
+  if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
 
+  if (!begin_panel_content(cr, width, height, RADIAL_LOGICAL_SIZE, RADIAL_LOGICAL_SIZE,
+                           rp->sample.available))
+    return;
+
+  const double center = RADIAL_LOGICAL_SIZE / 2.0;
   double value = rp->sample.value;
   int foreground_color = rp->sample.color;
-
-  draw_panel_background(cr, &rp->base, width, height);
-  draw_panel_border(cr, &rp->base, width, height);
 
   set_rgba(cr, foreground_color, 1.0);
 
   /* gauge arc */
   cairo_set_line_width(cr, 3.0);
-  cairo_arc(cr, width / 2.0, height / 2.0, rp->radius + 10, rp->start_angle,
+  cairo_arc(cr, center, center, rp->radius + 10, rp->start_angle,
             rp->end_angle);
   cairo_stroke(cr);
 
@@ -56,7 +60,7 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
       set_rgba(cr, foreground_color, 1.0);
     }
 
-    cairo_arc(cr, width / 2.0, height / 2.0, rp->radius + 2,
+    cairo_arc(cr, center, center, rp->radius + 2,
               rp->arc_segments[i].arc_start_angle,
               rp->arc_segments[i].arc_end_angle);
 
@@ -76,19 +80,19 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
     t = CLAMP((rp->base.high_warn - rp->min) / (rp->max - rp->min), 0.0, 1.0);
     double range_end = rp->start_angle + t * (rp->end_angle - rp->start_angle);
 
-    double x1 = (double)width / 2 + (rp->radius + ID) * cos(range_end);
-    double y1 = (double)height / 2 + (rp->radius + ID) * sin(range_end);
+    double x1 = center + (rp->radius + ID) * cos(range_end);
+    double y1 = center + (rp->radius + ID) * sin(range_end);
 
     set_rgba(cr, foreground_color, 1.0);
 
     cairo_new_sub_path(cr);
 
-    cairo_arc(cr, width / 2.0, height / 2.0, rp->radius + ID, range_start,
+    cairo_arc(cr, center, center, rp->radius + ID, range_start,
               range_end);
 
     cairo_line_to(cr, x1, y1);
 
-    cairo_arc_negative(cr, width / 2.0, height / 2.0, rp->radius + OD,
+    cairo_arc_negative(cr, center, center, rp->radius + OD,
                        range_end, range_start);
 
     cairo_close_path(cr);
@@ -107,12 +111,13 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
 
   cairo_set_line_width(cr, 1.0);
 
-  draw_formatted_value(cr, (int)(width / 2.0), 160 + YOFFSET, value,
+  draw_formatted_value(cr, center, 160 + YOFFSET, value,
                        rp->output_format, DEFAULT_VALUE_FONT_SIZE - 10,
                        VALUE_COMPACT, foreground_color, true, true);
+  cairo_restore(cr);
 }
 
-static void radial_finalize(Panel *p) {
+static bool radial_finalize(Panel *p) {
   RadialPanel *lg = (RadialPanel *)p;
   if ((0 == lg->max) && (0 == lg->min)) {
     fprintf(stderr, "error: max and min not specified for radial gauge\n");
@@ -131,6 +136,8 @@ static void radial_finalize(Panel *p) {
   lg->arc_segments =
       (arc_segment *)malloc(lg->segment_count * sizeof(arc_segment));
 
+  if (!lg->arc_segments) return false;
+
   for (int i = 0; i < lg->segment_count; i++) {
     double size_subarc_angle =
         (lg->end_angle - lg->start_angle) / lg->segment_count;
@@ -140,10 +147,16 @@ static void radial_finalize(Panel *p) {
                                         size_subarc_angle -
                                         lg->segment_gap_size;
   }
+  return true;
+}
+
+static void radial_destroy(Panel *p) {
+  free(((RadialPanel *)p)->arc_segments);
 }
 
 static const struct PanelVTable radial_vtable = {
     .finalize = radial_finalize,
+    .destroy = radial_destroy,
     .update = radial_update,
     .draw = draw_radial_gauge_panel,
 };

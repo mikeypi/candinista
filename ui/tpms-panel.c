@@ -1,6 +1,3 @@
-#define XOFFSET 0
-#define YOFFSET 40
-
 #include <assert.h>
 #include <gtk/gtk.h>
 #include <stddef.h>
@@ -56,68 +53,87 @@ static bool tpms_update(Panel *p) {
   return changed;
 }
 
-static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp, double x, double y,
-                                int panel_number, bool top, bool right) {
-  double xx;
-  double yy;
-  char abuf[80];
-  char bbuf[80];
+static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
+                                int panel_number, bool top, bool right,
+                                double w, double h) {
   const TPMSSample *sample = &rp->samples[panel_number];
+  const double margin = 12.0, gap = 8.0;
+  const double cx = w / 2, cy = h / 2;
+  static const char *const panel_names[] = {"LF", "RF", "LR", "RR"};
+  cairo_text_extents_t ext;
+
+  set_rgba(cr, rp->base.foreground_color, 1.0);
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE);
+  cairo_text_extents(cr, panel_names[panel_number], &ext);
+  double label_y = top ? cy - gap - ext.y_bearing - ext.height
+                       : cy + gap - ext.y_bearing;
+  draw_ink_aligned_text(cr, cx + (right ? gap : -gap), label_y,
+                 panel_names[panel_number], !right);
   if (!sample->available)
     return;
-  double pressure = sample->pressure;
-  double temperature = sample->temperature;
-  int foreground_color = sample->color;
 
-  set_rgba(cr, foreground_color, 1.0);
+  const char *units[] = {str_from_unit_enum(rp->pressure_units),
+                         str_from_unit_enum(rp->temperature_units)};
+  char values[2][80];
+  snprintf(values[0], sizeof values[0], "%.0f", sample->pressure);
+  snprintf(values[1], sizeof values[1], "%.0f", sample->temperature);
 
-  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 40);
-  cairo_set_line_width(cr, 1.0);
-
-  /* Print Pressure and Temperature */
-
-  sprintf(abuf, "%.0f", pressure);
-  sprintf(bbuf, "%.0f", temperature);
-
-  int ax = strlen(abuf);
-  int bx = strlen(bbuf);
-  if (bx > ax)
-    ax = bx;
-
-  yy = (top) ? y + 35 : y + 100;
-
-  if (right) {
-    draw_numeric_field(cr, (int)(x + 80), (int)(yy), abuf, 3);
-    draw_numeric_field(cr, (int)(x + 80), (int)(yy + 32), bbuf, 3);
-  } else {
-    draw_numeric_field(cr, (int)(x + ((ax - 1) * 18)), (int)(yy), abuf, 3);
-    draw_numeric_field(cr, (int)(x + ((ax - 1) * 18)), (int)(yy + 32), bbuf, 3);
-  }
-
-  /* Print unit labels */
+  set_rgba(cr, sample->color, 1.0);
   set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
-
-  yy = (top) ? y + 35 : y + 100;
-  xx = (right) ? x + 95 : x + 45 + ((ax - 1) * 18);
-
-  sprintf(abuf, "%s", str_from_unit_enum(rp->pressure_units));
-  sprintf(bbuf, "%s", str_from_unit_enum(rp->temperature_units));
-
-  if (right) {
-    draw_numeric_field(cr, (int)(34 + xx), (int)(yy), abuf, 3);
-    draw_numeric_field(cr, (int)(34 + xx), (int)(yy + 32), bbuf, 3);
-  } else {
-    draw_text(cr, (int)(xx), (int)(yy), abuf, TEXT_LEFT);
-    draw_text(cr, (int)(xx), (int)(yy + 32), bbuf, TEXT_LEFT);
+  double unit_width = 0;
+  for (int i = 0; i < 2; i++) {
+    cairo_text_extents(cr, units[i], &ext);
+    if (ext.width > unit_width)
+      unit_width = ext.width;
   }
 
-  /* Print panel label */
-  yy = (top) ? y + 135 : y + 30;
-  xx = (right) ? x + 7 : x + 105;
-
-  cairo_set_font_size(cr, DEFAULT_LABEL_FONT_SIZE);
-  char *panel_names[] = {"LF", "RF", "LR", "RR"};
-  draw_text(cr, (int)(xx), (int)(yy), panel_names[panel_number], TEXT_LEFT);
+  double font_size = DEFAULT_VALUE_FONT_SIZE - 40;
+  set_digital_font(cr, font_size);
+  double value_width = 0;
+  for (int i = 0; i < 2; i++) {
+    cairo_text_extents(cr, values[i], &ext);
+    if (ext.width > value_width)
+      value_width = ext.width;
+  }
+  double available = cx - 2 * margin - gap - unit_width;
+  if (available <= 0)
+    return;
+  if (value_width > available) {
+    cairo_set_font_size(cr, font_size * available / value_width);
+    value_width = available;
+  }
+  double value_x = right ? w - margin - unit_width - gap - value_width
+                         : margin;
+  double unit_x = value_x + value_width + gap;
+  double ascent = 0, descent = 0;
+  for (int i = 0; i < 2; i++) {
+    cairo_text_extents(cr, values[i], &ext);
+    if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
+    if (ext.y_bearing + ext.height > descent)
+      descent = ext.y_bearing + ext.height;
+  }
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  for (int i = 0; i < 2; i++) {
+    cairo_text_extents(cr, units[i], &ext);
+    if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
+    if (ext.y_bearing + ext.height > descent)
+      descent = ext.y_bearing + ext.height;
+  }
+  double pitch = ascent + descent + 5.0;
+  double yy = top ? margin + ascent : h - margin - descent - pitch;
+  for (int i = 0; i < 2; i++)
+    draw_ink_aligned_text(cr, unit_x, yy + i * pitch, units[i], false);
+  set_digital_font(cr, font_size);
+  /* Restore the fitted font size after measuring the unit labels. */
+  double measured = 0;
+  for (int i = 0; i < 2; i++) {
+    cairo_text_extents(cr, values[i], &ext);
+    if (ext.width > measured) measured = ext.width;
+  }
+  if (measured > available)
+    cairo_set_font_size(cr, font_size * available / measured);
+  for (int i = 0; i < 2; i++)
+    draw_ink_aligned_text(cr, value_x, yy + i * pitch, values[i], false);
 }
 
 void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
@@ -127,44 +143,27 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   assert(NULL != rp);
 
 
-  double x;
-  double y;
+  if (!begin_panel_draw(cr, &rp->base, width, height))
+    return;
 
-  draw_panel_background(cr, &rp->base, width, height);
-  draw_panel_border(cr, &rp->base, width, height);
+  /* Uniform font scaling, but use the full rectangular allocation. */
+  double scale = (width < height ? width : height) / 300.0;
+  double w = width / scale, h = height / scale;
+  cairo_scale(cr, scale, scale);
 
   set_rgba(cr, rp->base.foreground_color, 1.0);
   cairo_set_line_width(cr, 2.0);
-  cairo_move_to(cr, (double)width / 2, 30);
-  cairo_line_to(cr, (double)width / 2, height - 30);
-
-  cairo_move_to(cr, 30, (double)height / 2);
-  cairo_line_to(cr, width - 30, (double)height / 2);
+  cairo_move_to(cr, w / 2, 26);
+  cairo_line_to(cr, w / 2, h - 26);
+  cairo_move_to(cr, 26, h / 2);
+  cairo_line_to(cr, w - 26, h / 2);
   cairo_stroke(cr);
 
-  set_rgba(cr, rp->base.foreground_color, 1.0);
-
-  x = 5.0;
-  y = 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, 0, true,
-                      false);
-
-  x = width / 2.0 + 5.0;
-  y = 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, 1,
-                      true, true);
-
-  x = 5.0;
-  y = height / 2.0 + 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, 2, false,
-                      false);
-
-  x = width / 2.0 + 5.0;
-  y = height / 2.0 + 5.0;
-  draw_tpms_sub_panel(cr, rp, x, y, 3,
-                      false, true);
+  for (int i = 0; i < 4; i++)
+    draw_tpms_sub_panel(cr, rp, i, i < 2, i % 2 != 0, w, h);
 
   cairo_stroke(cr);
+  cairo_restore(cr);
 }
 
 static const struct PanelVTable tpms_vtable = {

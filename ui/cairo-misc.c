@@ -189,6 +189,23 @@ void rounded_rectangle(cairo_t *cr, double x, double y, double height,
   cairo_close_path(cr);
 }
 
+bool cairo_scale_to_fit(cairo_t *cr, double width, double height,
+                        double logical_width, double logical_height) {
+  if (!isfinite(width) || !isfinite(height) ||
+      !isfinite(logical_width) || !isfinite(logical_height) ||
+      width <= 0 || height <= 0 || logical_width <= 0 || logical_height <= 0)
+    return false;
+
+  double scale = fmin(width / logical_width, height / logical_height);
+  if (!isfinite(scale) || scale <= 0)
+    return false;
+
+  cairo_translate(cr, (width - logical_width * scale) / 2.0,
+                  (height - logical_height * scale) / 2.0);
+  cairo_scale(cr, scale, scale);
+  return true;
+}
+
 void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
   (void)width;
   (void)height;
@@ -197,7 +214,7 @@ void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
 }
 
 void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
-  if (!p->border)
+  if (!p->border || width <= 10 || height <= 10)
     return;
   cairo_set_line_width(cr, 1.0);
   set_rgba(cr, p->foreground_color, 1.0);
@@ -205,3 +222,30 @@ void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
   cairo_stroke(cr);
 }
 
+
+bool begin_panel_draw(cairo_t *cr, const Panel *p, int width, int height) {
+  if (width <= 0 || height <= 0)
+    return false;
+  cairo_save(cr);
+  draw_panel_background(cr, p, width, height);
+  draw_panel_border(cr, p, width, height);
+  return true;
+}
+
+bool begin_panel_content(cairo_t *cr, int width, int height,
+                         double logical_width, double logical_height,
+                         bool available) {
+  if (available && cairo_scale_to_fit(cr, width, height,
+                                     logical_width, logical_height))
+    return true;
+  cairo_restore(cr);
+  return false;
+}
+
+void draw_ink_aligned_text(cairo_t *cr, double x, double y,
+                           const char *text, bool right_align) {
+  cairo_text_extents_t ext;
+  cairo_text_extents(cr, text, &ext);
+  cairo_move_to(cr, x - ext.x_bearing - (right_align ? ext.width : 0), y);
+  cairo_show_text(cr, text);
+}

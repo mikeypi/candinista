@@ -61,12 +61,17 @@ void draw_info_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   (void)area;
   InfoPanel *rp = *(InfoPanel **)user_data;
   assert(NULL != rp);
-  draw_panel_background(cr, &rp->base, width, height);
-  draw_panel_border(cr, &rp->base, width, height);
+  if (!begin_panel_draw(cr, &rp->base, width, height))
+    return;
+
+  if (!begin_panel_content(cr, width, height, 340.0, 300.0,
+                           true))
+    return;
   set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 12);
   set_rgba(cr, rp->base.foreground_color, 1.0);
   for (unsigned int i = 0; i < 3; i++)
     draw_text(cr, 20 + XOFFSET, 5 + YOFFSET + 23 * i, rp->lines[i], TEXT_LEFT);
+  cairo_restore(cr);
 }
 
 static const struct PanelVTable info_vtable = {

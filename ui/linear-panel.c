@@ -26,14 +26,16 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   assert(NULL != rp);
 
   int i;
-  if (!rp->sample.available)
-    return;
 
   double value = rp->sample.value;
   int foreground_color = rp->sample.color;
 
-  draw_panel_background(cr, &rp->base, width, height);
-  draw_panel_border(cr, &rp->base, width, height);
+  if (!begin_panel_draw(cr, &rp->base, width, height))
+    return;
+
+  if (!begin_panel_content(cr, width, height, 340.0, 300.0,
+                           rp->sample.available))
+    return;
 
   cairo_set_line_width(cr, 2.0);
   set_rgba(cr, foreground_color, 1.0);
@@ -62,12 +64,13 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
              foreground_color);
   draw_label(cr, 70 + XOFFSET, 210 + YOFFSET, rp->label, foreground_color);
 
-  draw_formatted_value(cr, (int)(width / 2.0), 160 + YOFFSET, value,
+  draw_formatted_value(cr, (int)(340.0 / 2.0), 160 + YOFFSET, value,
                        rp->output_format, DEFAULT_VALUE_FONT_SIZE,
                        VALUE_STANDARD, foreground_color, true, true);
+  cairo_restore(cr);
 }
 
-static void linear_finalize(Panel *p) {
+static bool linear_finalize(Panel *p) {
   LinearPanel *lg = (LinearPanel *)p;
   if ((0 == lg->max) && (0 == lg->min)) {
     fprintf(stderr, "error: max and min not specified for linear gauge\n");
@@ -86,6 +89,8 @@ static void linear_finalize(Panel *p) {
   lg->bargraph_segments = (bargraph_segment *)calloc(lg->bargraph_segment_count,
                                                      sizeof(bargraph_segment));
 
+  if (!lg->bargraph_segments) return false;
+
   double delta_x = lg->bargraph_width / lg->bargraph_segment_count;
   double total_x = lg->bargraph_origin_x;
   double y;
@@ -101,10 +106,16 @@ static void linear_finalize(Panel *p) {
         lg->min;
     total_x += delta_x;
   }
+  return true;
+}
+
+static void linear_destroy(Panel *p) {
+  free(((LinearPanel *)p)->bargraph_segments);
 }
 
 static const struct PanelVTable linear_vtable = {
     .finalize = linear_finalize,
+    .destroy = linear_destroy,
     .update = linear_update,
     .draw = draw_linear_gauge_panel,
 };

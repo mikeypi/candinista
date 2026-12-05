@@ -595,6 +595,8 @@ panels:
 - type: radial_temperature
   row_index: 0
   column_index: 0
+  row_span: 2
+  column_span: 2
   layer_index: 0
   border: true
   label: Water
@@ -614,6 +616,8 @@ panels:
 - type: radial_temperature
   row_index: 0
   column_index: 0
+  row_span: 2
+  column_span: 2
   layer_index: 1
   border: true
   label: Water
@@ -633,6 +637,8 @@ panels:
 - type: text
   row_index: 0
   column_index: 0
+  row_span: 2
+  column_span: 2
   layer_index: 2
   border: true
   label: Water
@@ -649,7 +655,9 @@ panels:
   - 1
 - type: radial_temperature
   row_index: 0
-  column_index: 1
+  column_index: 3
+  row_span: 1
+  column_span: 1
   layer_index: 0
   border: true
   label: Intake
@@ -668,7 +676,9 @@ panels:
   - 2
 - type: radial_temperature
   row_index: 0
-  column_index: 1
+  column_index: 3
+  row_span: 1
+  column_span: 1
   layer_index: 1
   border: true
   label: Intake
@@ -686,8 +696,10 @@ panels:
   registers:
   - 2
 - type: linear_temperature
-  row_index: 0
-  column_index: 2
+  row_index: 2
+  column_index: 0
+  row_span: 1
+  column_span: 2
   layer_index: 0
   border: true
   label: Oil
@@ -705,8 +717,10 @@ panels:
   registers:
   - 3
 - type: linear_temperature
-  row_index: 0
-  column_index: 2
+  row_index: 2
+  column_index: 0
+  row_span: 1
+  column_span: 2
   layer_index: 1
   border: true
   label: Oil
@@ -724,8 +738,10 @@ panels:
   registers:
   - 3
 - type: radial_temperature
-  row_index: 0
-  column_index: 2
+  row_index: 2
+  column_index: 0
+  row_span: 1
+  column_span: 2
   layer_index: 2
   border: true
   label: Oil
@@ -744,7 +760,9 @@ panels:
   - 3
 - type: radial_pressure
   row_index: 1
-  column_index: 0
+  column_index: 3
+  row_span: 1
+  column_span: 1
   layer_index: 0
   border: true
   label: Oil
@@ -763,7 +781,9 @@ panels:
   - 4
 - type: radial_pressure
   row_index: 1
-  column_index: 0
+  column_index: 3
+  row_span: 1
+  column_span: 1
   layer_index: 1
   border: true
   label: Oil
@@ -781,8 +801,10 @@ panels:
   registers:
   - 4
 - type: radial_pressure
-  row_index: 1
-  column_index: 1
+  row_index: 2
+  column_index: 2
+  row_span: 1
+  column_span: 2
   layer_index: 0
   border: true
   label: MAP
@@ -800,8 +822,10 @@ panels:
   registers:
   - 5
 - type: radial_pressure
-  row_index: 1
-  column_index: 1
+  row_index: 2
+  column_index: 2
+  row_span: 1
+  column_span: 2
   layer_index: 1
   border: true
   label: MAP
@@ -819,8 +843,10 @@ panels:
   registers:
   - 5
 - type: radial_pressure
-  row_index: 1
-  column_index: 1
+  row_index: 2
+  column_index: 2
+  row_span: 1
+  column_span: 2
   layer_index: 2
   border: true
   label: MAP
@@ -838,8 +864,10 @@ panels:
   registers:
   - 5
 - type: tpms
-  row_index: 1
+  row_index: 0
   column_index: 2
+  row_span: 2
+  column_span: 1
   layer_index: 0
   border: true
   pressure_units: psi
@@ -865,8 +893,10 @@ panels:
   - 16
   - 17
 - type: tpms
-  row_index: 1
+  row_index: 0
   column_index: 2
+  row_span: 2
+  column_span: 1
   layer_index: 1
   border: true
   pressure_units: kPa
@@ -892,8 +922,10 @@ panels:
   - 16
   - 17
 - type: gps
-  row_index: 1
+  row_index: 0
   column_index: 2
+  row_span: 2
+  column_span: 1
   layer_index: 2
   border: true
   units: "\xB0F"

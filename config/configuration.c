@@ -1,12 +1,12 @@
-#include "yaml-loader.h"
+#include "configuration.h"
 #include "cyaml-config.h"
 
-Configuration *configuration_load_yaml(const char *path) {
+Configuration *configuration_load(const char *path) {
   Configuration *d = calloc(1, sizeof(*d));
   if (!d) return NULL;
   gint64 *timeouts = NULL;
   if (!cyaml_load_configuration(path, d, &timeouts)) {
-    free(d);
+    configuration_free(d);
     return NULL;
   }
   for (int i = 0; i < d->sensor_count; ++i)
@@ -41,7 +41,7 @@ static int comp_sensors(const void *elem1, const void *elem2) {
   return 0;
 }
 
-void cfg_build_tables(Configuration *cfg) {
+void configuration_build_tables(Configuration *cfg) {
   qsort(cfg -> panels, cfg -> panel_count, sizeof(Panel *), comp_panels);
 
   Panel **p = cfg -> panels;
@@ -81,7 +81,20 @@ void cfg_build_tables(Configuration *cfg) {
   }
 }
 
-void cfg_free(Configuration *d) {
-  free(d -> panels);
-  free(d -> sensors);
+void configuration_free(Configuration *d) {
+  if (!d) return;
+  if (d->sensor_hash_table) g_hash_table_destroy(d->sensor_hash_table);
+  for (int i = 0; i < d->panel_count; ++i) panel_destroy(d->panels[i]);
+  for (int i = 0; i < d->sensor_count; ++i) {
+    free(d->sensors[i].name);
+    free(d->sensors[i].x_values);
+    free(d->sensors[i].y_values);
+  }
+  free(d->panels);
+  free(d->sensors);
+  free(d);
+}
+
+bool configuration_save(FILE *fp, const Configuration *cfg) {
+  return cyaml_write_configuration(fp, cfg);
 }

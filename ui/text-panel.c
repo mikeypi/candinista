@@ -24,14 +24,16 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   TextPanel *rp = *(TextPanel **)user_data;
   assert(NULL != rp);
 
-  if (!rp->sample.available)
-    return;
 
   double value = rp->sample.value;
   int foreground_color = rp->sample.color;
 
-  draw_panel_background(cr, &rp->base, width, height);
-  draw_panel_border(cr, &rp->base, width, height);
+  if (!begin_panel_draw(cr, &rp->base, width, height))
+    return;
+
+  if (!begin_panel_content(cr, width, height, 300.0, 300.0,
+                           rp->sample.available))
+    return;
 
   /*
    * Draw labels and current value
@@ -40,9 +42,10 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
              foreground_color);
   draw_label(cr, 20 + XOFFSET, 10 + YOFFSET, rp->label, foreground_color);
 
-  draw_formatted_value(cr, (int)(width / 2.0 - 20), 180 + YOFFSET, value,
+  draw_formatted_value(cr, (int)(300.0 / 2.0 - 20), 180 + YOFFSET, value,
                        rp->output_format, DEFAULT_VALUE_FONT_SIZE + 20,
                        VALUE_STANDARD, foreground_color, false, false);
+  cairo_restore(cr);
 }
 
 static const struct PanelVTable text_vtable = {

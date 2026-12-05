@@ -56,7 +56,8 @@ typedef struct {
 struct PanelVTable {
   GtkDrawingAreaDrawFunc draw;
   bool (*update)(Panel *p);
-  void (*finalize)(Panel *p);
+  bool (*finalize)(Panel *p);
+  void (*destroy)(Panel *p);
 };
 
 typedef struct Panel {
@@ -65,6 +66,7 @@ typedef struct Panel {
   int row_index;
   int column_index;
   int layer_index;
+  int row_span, column_span;
   bool border;
 
   double low_warn;
@@ -90,7 +92,7 @@ Panel *create_tpms_panel(void);
 Panel *create_gps_panel(void);
 Panel *create_text_panel(void);
 Panel *panel_create(panel_type type);
-void panel_finalize(Panel *p);
+bool panel_finalize(Panel *p);
 bool panel_update(Panel *p);
 bool panel_revision_changed(PanelRevision *previous, guint64 revision, register_state state);
 bool panel_update_value(const Panel *p, unit_type units, PanelValue *sample);
@@ -104,7 +106,7 @@ static inline int panel_get_layer_index(const Panel *g) {
   return (g->layer_index);
 }
 static inline panel_type panel_get_type(const Panel *g) { return (g->type); }
-static inline void panel_destroy(Panel *g) { free(g); }
+void panel_destroy(Panel *p);
 
 /* Returns false if no sample is available to draw. */
 bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
