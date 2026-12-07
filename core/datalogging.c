@@ -44,13 +44,14 @@
 
 
 static void sensor_print_config(FILE *fp, Configuration *cfg) {
-  for (int i = 0; i < cfg->sensor_count; i++) {
-    sensor_print(fp, &cfg->sensors[i]);
+  for (int i = 0; i < cfg -> sensor_count; i++) {
+    sensor_print(fp, &cfg -> sensors[i]);
     fprintf(fp, "\n");
   }
 }
 
 int data_logging = 0;
+bool logging_full_capture = false;
 
 static FILE *log_file_open(FILE *fp) {
   static int file_number = 0;
@@ -102,81 +103,109 @@ static void print_sparse_record(struct can_frame *p1, struct can_frame *p2,
   fprintf(fp, "\n");
 }
 
+/* One timestamp per CAN ID and configured multiplexer byte combination.
+ * Only the CAN reader thread accesses this table. Unknown IDs retain their
+ * own timers, and standard and extended IDs remain distinct.
+ */
+static gint64 log_interval_us(const struct can_frame *frame) {
+  uint32_t id = frame->can_id &
+      ((frame->can_id & CAN_EFF_FLAG) ? CAN_EFF_MASK : CAN_SFF_MASK);
+  unsigned int ms = cfg->logging_default_interval_ms;
+  for (unsigned int i = 0; i < cfg->logging_frame_count; ++i) {
+    if (cfg->logging_frames[i].can_id == id) {
+      ms = cfg->logging_frames[i].interval_ms;
+      break;
+    }
+  }
+  return (gint64)ms * G_TIME_SPAN_MILLISECOND;
+}
+
+static gint64 *log_stream_timestamp(const struct can_frame *frame) {
+  static GHashTable *streams = NULL;
+  guint8 key[sizeof(frame->can_id) + 1 + CAN_MAX_DLEN] = {0};
+  guint8 *present = key + sizeof(frame->can_id);
+  guint8 *mux = present + 1;
+  uint32_t id = frame->can_id &
+      ((frame->can_id & CAN_EFF_FLAG) ? CAN_EFF_MASK : CAN_SFF_MASK);
+
+  memcpy(key, &frame->can_id, sizeof(frame->can_id));
+  const Sensor *s = g_hash_table_lookup(cfg->sensor_hash_table,
+                                        GUINT_TO_POINTER(id));
+  for (; s && s < cfg->sensors + cfg->sensor_count && s->can_id == id; s++) {
+    unsigned int m = s->multiplexer_offset;
+    if (s->multiplexed && m < CAN_MAX_DLEN && m < frame->len) {
+      *present |= (guint8)(1u << m);
+      mux[m] = frame->data[m];
+    }
+  }
+
+  if (!streams)
+    streams = g_hash_table_new_full(g_bytes_hash, g_bytes_equal,
+                                    (GDestroyNotify)g_bytes_unref, g_free);
+
+  GBytes *lookup = g_bytes_new_static(key, sizeof(key));
+  gint64 *last = g_hash_table_lookup(streams, lookup);
+  g_bytes_unref(lookup);
+  if (!last) {
+    last = g_new(gint64, 1);
+    *last = -1;
+    g_hash_table_insert(streams, g_bytes_new(key, sizeof(key)), last);
+  }
+  return last;
+}
+
 void log_data(struct can_frame *p1) {
   static struct timeval file_start_time;
-  static struct timeval current_time;
-  static struct timeval temp;
-  static int call_count = 1;
+  static unsigned int call_count = 0;
   static struct can_frame p2;
   static FILE *fp = NULL;
+  static gboolean header_written = FALSE;
+  struct timeval current_time;
+  gboolean new_file = FALSE;
 
-  /*
-   * This should happens only the first time that this function is called.
-   * Because this is the first call, this section adds the configuration (as
-   * obtained from the JSON config file) as part of the file header.
+  /* Preserve call-based rotation, but defer it until an eligible frame.
+   * Rotation must not bypass the per-stream throttle.
    */
-  if (NULL == fp) {
-    if (NULL == (fp = log_file_open(fp))) {
+  if (fp && call_count < 100000)
+    call_count++;
+
+  gint64 now = g_get_monotonic_time();
+  gint64 interval = logging_full_capture ? 0 : log_interval_us(p1);
+  gint64 *last = interval ? log_stream_timestamp(p1) : NULL;
+  if (last && *last >= 0 && now - *last < interval)
+    return;
+
+  if (!fp || call_count >= 100000) {
+    fp = log_file_open(fp);
+    if (!fp) {
       fprintf(stderr, "open for log file %s failed in %s at %d\n",
               log_file_directory_name, __FILE__, __LINE__);
       return;
     }
 
-    sensor_print_config(fp, cfg);
-    gettimeofday(&file_start_time, NULL);
-    fprintf(fp, "File Start at: %ld:%ld\n\n", file_start_time.tv_sec,
-            file_start_time.tv_usec);
-    current_time = file_start_time;
-    print_full_record(p1, &file_start_time, &current_time, fp);
-    p2.can_id = p1 -> can_id;
-    memcpy(p2.data, p1 -> data, sizeof(p1 -> data));
-
-    return;
-  }
-
-  /*
-   * This should happens every nth time function is called. This does the same
-   * stuff as the preceding section, but does not include the JSON configuration
-   * information.
-   */
-  if (0 == (call_count++ % 10000)) {
-    if (NULL == (fp = log_file_open(fp))) {
-      fprintf(stderr, "open for log file %s failed in %s at %d\n",
-              log_file_directory_name, __FILE__, __LINE__);
-      return;
+    if (!header_written) {
+      sensor_print_config(fp, cfg);
+      header_written = TRUE;
     }
-
     gettimeofday(&file_start_time, NULL);
     fprintf(fp, "File Start at: %ld:%ld\n\n", file_start_time.tv_sec,
             file_start_time.tv_usec);
     current_time = file_start_time;
+    call_count = 0;
+    new_file = TRUE;
+  } else {
+    gettimeofday(&current_time, NULL);
+  }
+
+  /* Sparse records still refer to the preceding logged frame, not the
+   * preceding received frame. Every rotated file starts with a full record.
+   */
+  if (new_file || p1->can_id != p2.can_id)
     print_full_record(p1, &file_start_time, &current_time, fp);
-    p2.can_id = p1 -> can_id;
-    memcpy(p2.data, p1 -> data, sizeof(p1 -> data));
+  else
+    print_sparse_record(p1, &p2, &file_start_time, &current_time, fp);
 
-    return;
-  }
-
-  /* arbitrary test to reduce logging resolution (and file size) */
-  gettimeofday(&temp, NULL);
-  if ((temp.tv_sec == current_time.tv_sec) &&
-      (temp.tv_usec - current_time.tv_usec) < 40) {
-    return;
-  }
-
-  current_time = temp;
-
-  /* if the current CAN id is not the same as the last CAN id, print the entire
-   * record and return */
-  if (p1 -> can_id != p2.can_id) {
-    print_full_record(p1, &file_start_time, &current_time, fp);
-    p2.can_id = p1 -> can_id;
-    memcpy(p2.data, p1 -> data, sizeof(p1 -> data));
-    return;
-  }
-
-  /* suppress logging of individual bytes if data has not changed */
-  print_sparse_record(p1, &p2, &file_start_time, &current_time, fp);
-  p2.can_id = p1 -> can_id;
-  memcpy(p2.data, p1 -> data, sizeof(p1 -> data));
+  p2.can_id = p1->can_id;
+  memcpy(p2.data, p1->data, sizeof(p1->data));
+  if (last) *last = now;
 }

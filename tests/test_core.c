@@ -1,5 +1,6 @@
 #include <glib.h>
 #include <math.h>
+#include "can-decode.h"
 #include "sensor.h"
 #include "registers.h"
 #include "candinista.h"
@@ -34,6 +35,12 @@ static void test_sensor(void) {
     s.is_signed = true;
     g_assert_true(sensor_decode(&s, &frame, &value));
     g_assert_cmpfloat(value, ==, -1);
+    if (!g_test_subprocess()) {
+        g_test_trap_subprocess(NULL, 0, 0);
+        g_test_trap_assert_passed();
+        g_test_trap_assert_stderr("*width 4 or offset 1*width 4 or offset -1*width 5 or offset 0*");
+        return;
+    }
     frame.len = 4;
     g_assert_false(sensor_decode(&s, &frame, &value));
     g_assert_cmpfloat(value, ==, -1);
@@ -99,10 +106,94 @@ static void test_registers(void) {
     g_assert_cmpint(register_read_group(ids, 2, out), ==, VALID);
 }
 
+static void test_mask(void) {
+    Sensor s = {.can_data_offset = 7, .can_data_width = 1,
+                .scale = 1, .mask = 7};
+    struct can_frame frame = {.can_id = 0x401, .len = 8};
+    double value;
+    for (unsigned int raw = 0; raw < 256; raw++) {
+        frame.data[7] = raw;
+        g_assert_true(sensor_decode(&s, &frame, &value));
+        g_assert_cmpfloat(value, ==, raw & 7);
+    }
+    s.mask = 0;
+    g_assert_true(sensor_decode(&s, &frame, &value));
+    g_assert_cmpfloat(value, ==, 255);
+    s.mask = 7;
+    s.scale = 2;
+    s.offset = 1;
+    frame.data[7] = 0xfc;
+    g_assert_true(sensor_decode(&s, &frame, &value));
+    g_assert_cmpfloat(value, ==, 9);
+}
+
+static void test_can_frame(void) {
+    Sensor sensors[] = {
+        {.can_id=0x401, .can_data_offset=7, .can_data_width=1,
+         .scale=1, .mask=7, .data_register_id=20},
+        {.can_id=0x77e, .can_data_offset=1, .can_data_width=2,
+         .scale=1, .data_register_id=21, .multiplexed=true, .multiplexer_value=1},
+        {.can_id=0x77e, .can_data_offset=3, .can_data_width=1,
+         .scale=1, .data_register_id=22, .multiplexed=true, .multiplexer_value=1},
+        {.can_id=0x77e, .can_data_offset=1, .can_data_width=2,
+         .scale=1, .data_register_id=23, .multiplexed=true, .multiplexer_value=2},
+        {.can_id=0x77e, .can_data_offset=3, .can_data_width=1,
+         .scale=1, .data_register_id=24, .multiplexed=true, .multiplexer_value=2},
+    };
+    Configuration config = {.sensors=sensors, .sensor_count=G_N_ELEMENTS(sensors),
+        .sensor_hash_table=g_hash_table_new(g_direct_hash, g_direct_equal)};
+    g_hash_table_insert(config.sensor_hash_table, GINT_TO_POINTER(0x401), &sensors[0]);
+    g_hash_table_insert(config.sensor_hash_table, GINT_TO_POINTER(0x77e), &sensors[1]);
+    struct can_frame frame = {.can_id=0x401, .len=8, .data={[7]=0xfc}};
+    double value, out[2];
+    const unsigned int left[] = {21,22}, right[] = {23,24};
+    guint64 revision, previous;
+    g_assert_true(can_process_frame(&config, &frame));
+    g_assert_cmpint(register_read(20, &value), ==, VALID);
+    g_assert_cmpfloat(value, ==, 4);
+    frame = (struct can_frame){.can_id=0x77e, .len=8, .data={1,0,150,23}};
+    g_assert_true(can_process_frame(&config, &frame));
+    g_assert_cmpint(register_read_group_revision(left, 2, out, &previous), ==, VALID);
+    g_assert_cmpfloat(out[0], ==, 150);
+    g_assert_cmpfloat(out[1], ==, 23);
+    g_assert_cmpint(register_read_group(right, 2, out), ==, STALE);
+    frame.data[0]=2; frame.data[2]=154; frame.data[3]=24;
+    g_assert_true(can_process_frame(&config, &frame));
+    g_assert_cmpint(register_read_group(right, 2, out), ==, VALID);
+    g_assert_cmpfloat(out[0], ==, 154);
+    g_assert_cmpfloat(out[1], ==, 24);
+    frame.data[0]=3;
+    can_process_frame(&config, &frame);
+    frame.can_id=0x123;
+    g_assert_false(can_process_frame(&config, &frame));
+    frame.can_id=0x77e | CAN_RTR_FLAG;
+    g_assert_false(can_process_frame(&config, &frame));
+    frame.can_id=0x77e | CAN_ERR_FLAG;
+    g_assert_false(can_process_frame(&config, &frame));
+    if (g_test_subprocess()) {
+        frame.can_id=0x77e; frame.data[0]=1; frame.data[2]=99; frame.len=3;
+        g_assert_false(can_process_frame(&config, &frame));
+    } else {
+        g_test_trap_subprocess(NULL, 0, 0);
+        g_test_trap_assert_passed();
+        g_test_trap_assert_stderr("*width 1 or offset 3*");
+    }
+    g_assert_cmpint(register_read_group_revision(left, 2, out, &revision), ==, VALID);
+    g_assert_cmpuint(revision, ==, previous);
+    g_assert_cmpfloat(out[0], ==, 150);
+    g_assert_cmpfloat(out[1], ==, 23);
+    g_assert_cmpint(register_read_group(right, 2, out), ==, VALID);
+    g_assert_cmpfloat(out[0], ==, 154);
+    g_assert_cmpfloat(out[1], ==, 24);
+    g_hash_table_destroy(config.sensor_hash_table);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/core/sensor", test_sensor);
     g_test_add_func("/core/interpolation", test_interpolation);
     g_test_add_func("/core/registers", test_registers);
+    g_test_add_func("/core/mask", test_mask);
+    g_test_add_func("/core/can_frame", test_can_frame);
     return g_test_run();
 }

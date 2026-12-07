@@ -378,12 +378,17 @@ main (int argc, char** argv) {
   
     configuration_build_tables (cfg);
 
-    while (-1 != (option = getopt (argc, argv, "dgpr"))) {
+    while (-1 != (option = getopt (argc, argv, "dDgpr"))) {
         switch (option) {
         case 'd':
             data_logging = 1;
             break;
       
+        case 'D':
+            data_logging = 1;
+            logging_full_capture = true;
+            break;
+
         case 'p': {
             int result = configuration_save(stdout, cfg) ? EXIT_SUCCESS : EXIT_FAILURE;
             configuration_free(cfg);
@@ -395,6 +400,7 @@ main (int argc, char** argv) {
                      "Usage: %s options device_name.\n"
                      "Options:\n"
                      "\t -d: enable datalogging\n"
+                     "\t -D: enable unthrottled datalogging\n"
                      "\t -p: print yaml database\n"
                      "\t -r: print raw sensor values\n", argv[0]);
 

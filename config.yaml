@@ -69,6 +69,7 @@ sensors:
   can_data_offset: 7
   can_data_width: 1
   register: GPS_STATUS
+  mask: 7
   scale: 1
   offset: 0
   signed: false
@@ -376,6 +377,46 @@ sensors:
   multiplexer_offset: 0
   multiplexer_value: 4
   timeout: 0
+- name: TPMS Leak front_left
+  can_id: 0x77e
+  can_data_offset: 5
+  can_data_width: 1
+  register: TPMS_FL_LEAK
+  scale: 1
+  multiplexed: true
+  multiplexer_offset: 0
+  multiplexer_value: 1
+  timeout: 0
+- name: TPMS Leak front_right
+  can_id: 0x77e
+  can_data_offset: 5
+  can_data_width: 1
+  register: TPMS_FR_LEAK
+  scale: 1
+  multiplexed: true
+  multiplexer_offset: 0
+  multiplexer_value: 2
+  timeout: 0
+- name: TPMS Leak rear_left
+  can_id: 0x77e
+  can_data_offset: 5
+  can_data_width: 1
+  register: TPMS_RL_LEAK
+  scale: 1
+  multiplexed: true
+  multiplexer_offset: 0
+  multiplexer_value: 3
+  timeout: 0
+- name: TPMS Leak rear_right
+  can_id: 0x77e
+  can_data_offset: 5
+  can_data_width: 1
+  register: TPMS_RR_LEAK
+  scale: 1
+  multiplexed: true
+  multiplexer_offset: 0
+  multiplexer_value: 4
+  timeout: 0
 - name: bosch pst-ft (pressure)
   can_id: 0xb000
   can_data_offset: 0
@@ -595,8 +636,8 @@ panels:
 - type: radial_temperature
   row_index: 0
   column_index: 0
-  row_span: 2
-  column_span: 2
+  row_span: 1
+  column_span: 1
   layer_index: 0
   border: true
   label: Water
@@ -616,8 +657,8 @@ panels:
 - type: radial_temperature
   row_index: 0
   column_index: 0
-  row_span: 2
-  column_span: 2
+  row_span: 1
+  column_span: 1
   layer_index: 1
   border: true
   label: Water
@@ -637,8 +678,8 @@ panels:
 - type: text
   row_index: 0
   column_index: 0
-  row_span: 2
-  column_span: 2
+  row_span: 1
+  column_span: 1
   layer_index: 2
   border: true
   label: Water
@@ -655,7 +696,7 @@ panels:
     value: WATER_TEMP
 - type: radial_temperature
   row_index: 0
-  column_index: 3
+  column_index: 1
   row_span: 1
   column_span: 1
   layer_index: 0
@@ -676,7 +717,7 @@ panels:
     value: INTAKE_TEMP
 - type: radial_temperature
   row_index: 0
-  column_index: 3
+  column_index: 1
   row_span: 1
   column_span: 1
   layer_index: 1
@@ -696,10 +737,10 @@ panels:
   registers:
     value: INTAKE_TEMP
 - type: linear_temperature
-  row_index: 2
-  column_index: 0
+  row_index: 0
+  column_index: 2
   row_span: 1
-  column_span: 2
+  column_span: 1
   layer_index: 0
   border: true
   label: Oil
@@ -717,10 +758,10 @@ panels:
   registers:
     value: OIL_TEMP
 - type: linear_temperature
-  row_index: 2
-  column_index: 0
+  row_index: 0
+  column_index: 2
   row_span: 1
-  column_span: 2
+  column_span: 1
   layer_index: 1
   border: true
   label: Oil
@@ -738,10 +779,10 @@ panels:
   registers:
     value: OIL_TEMP
 - type: radial_temperature
-  row_index: 2
-  column_index: 0
+  row_index: 0
+  column_index: 2
   row_span: 1
-  column_span: 2
+  column_span: 1
   layer_index: 2
   border: true
   label: Oil
@@ -760,7 +801,7 @@ panels:
     value: OIL_TEMP
 - type: radial_pressure
   row_index: 1
-  column_index: 3
+  column_index: 0
   row_span: 1
   column_span: 1
   layer_index: 0
@@ -781,7 +822,7 @@ panels:
     value: OIL_PRESSURE
 - type: radial_pressure
   row_index: 1
-  column_index: 3
+  column_index: 0
   row_span: 1
   column_span: 1
   layer_index: 1
@@ -801,10 +842,10 @@ panels:
   registers:
     value: OIL_PRESSURE
 - type: radial_pressure
-  row_index: 2
-  column_index: 2
+  row_index: 1
+  column_index: 1
   row_span: 1
-  column_span: 2
+  column_span: 1
   layer_index: 0
   border: true
   label: MAP
@@ -822,10 +863,10 @@ panels:
   registers:
     value: MAP
 - type: radial_pressure
-  row_index: 2
-  column_index: 2
+  row_index: 1
+  column_index: 1
   row_span: 1
-  column_span: 2
+  column_span: 1
   layer_index: 1
   border: true
   label: MAP
@@ -843,10 +884,10 @@ panels:
   registers:
     value: MAP
 - type: radial_pressure
-  row_index: 2
-  column_index: 2
+  row_index: 1
+  column_index: 1
   row_span: 1
-  column_span: 2
+  column_span: 1
   layer_index: 2
   border: true
   label: MAP
@@ -864,9 +905,9 @@ panels:
   registers:
     value: MAP
 - type: tpms
-  row_index: 0
+  row_index: 1
   column_index: 2
-  row_span: 2
+  row_span: 1
   column_span: 1
   layer_index: 0
   border: true
@@ -883,19 +924,23 @@ panels:
     front_left_pressure: TPMS_FL_PRESSURE
     front_left_temperature: TPMS_FL_TEMP
     front_left_battery_voltage: TPMS_FL_BATTERY
+    front_left_leak: TPMS_FL_LEAK
     front_right_pressure: TPMS_FR_PRESSURE
     front_right_temperature: TPMS_FR_TEMP
     front_right_battery_voltage: TPMS_FR_BATTERY
+    front_right_leak: TPMS_FR_LEAK
     rear_left_pressure: TPMS_RL_PRESSURE
     rear_left_temperature: TPMS_RL_TEMP
     rear_left_battery_voltage: TPMS_RL_BATTERY
+    rear_left_leak: TPMS_RL_LEAK
     rear_right_pressure: TPMS_RR_PRESSURE
     rear_right_temperature: TPMS_RR_TEMP
     rear_right_battery_voltage: TPMS_RR_BATTERY
+    rear_right_leak: TPMS_RR_LEAK
 - type: tpms
-  row_index: 0
+  row_index: 1
   column_index: 2
-  row_span: 2
+  row_span: 1
   column_span: 1
   layer_index: 1
   border: true
@@ -912,19 +957,23 @@ panels:
     front_left_pressure: TPMS_FL_PRESSURE
     front_left_temperature: TPMS_FL_TEMP
     front_left_battery_voltage: TPMS_FL_BATTERY
+    front_left_leak: TPMS_FL_LEAK
     front_right_pressure: TPMS_FR_PRESSURE
     front_right_temperature: TPMS_FR_TEMP
     front_right_battery_voltage: TPMS_FR_BATTERY
+    front_right_leak: TPMS_FR_LEAK
     rear_left_pressure: TPMS_RL_PRESSURE
     rear_left_temperature: TPMS_RL_TEMP
     rear_left_battery_voltage: TPMS_RL_BATTERY
+    rear_left_leak: TPMS_RL_LEAK
     rear_right_pressure: TPMS_RR_PRESSURE
     rear_right_temperature: TPMS_RR_TEMP
     rear_right_battery_voltage: TPMS_RR_BATTERY
+    rear_right_leak: TPMS_RR_LEAK
 - type: gps
-  row_index: 0
+  row_index: 1
   column_index: 2
-  row_span: 2
+  row_span: 1
   column_span: 1
   layer_index: 2
   border: true

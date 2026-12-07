@@ -34,18 +34,24 @@ static bool tpms_update(Panel *p) {
     unsigned int start = i * 3;
     if (p->data_register_id_count < start + 3)
       continue;
-    double values[3];
+    double values[4];
+    unsigned int ids[4] = {p->data_register_ids[start], p->data_register_ids[start+1], p->data_register_ids[start+2], RLAST};
+    if (p->data_register_id_count > 12+i) ids[3] = p->data_register_ids[12+i];
+    bool has_leak = ids[3] < RLAST;
     guint64 revision;
-    register_state state = register_read_group_revision(p->data_register_ids + start, 3, values, &revision);
+    register_state state = register_read_group_revision(ids, has_leak ? 4 : 3, values, &revision);
     if (!panel_revision_changed(&rp->groups[i], revision, state))
       continue;
     changed = true;
     sample->available = false;
+    sample->state = state;
+    sample->leak_available = has_leak && state == VALID;
     if (state == STALE)
       continue;
     sample->pressure = convert_units(values[0], rp->pressure_units);
     sample->temperature = convert_units(values[1], rp->temperature_units);
     sample->battery_voltage = values[2];
+    if (has_leak) sample->leak = values[3];
     sample->color = state == TIMEOUT ? p->timeout_warn_color
                                      : get_fg_color(p, sample->pressure);
     sample->available = true;
@@ -53,111 +59,127 @@ static bool tpms_update(Panel *p) {
   return changed;
 }
 
-static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
-                                int panel_number, bool top, bool right,
-                                double w, double h) {
-  const TPMSSample *sample = &rp->samples[panel_number];
-  const double qw = w / 2, qh = h / 2;
-  const double cx = (right ? 1.5 : 0.5) * qw;
-  const double cy = (top ? 0.5 : 1.5) * qh;
-  const double margin = 12.0, gap = 8.0, label_gap = 18.0;
-  const int tire_label_size = DEFAULT_LABEL_FONT_SIZE * 85 / 100;
-  static const char *const panel_names[] = {"LF", "RF", "LR", "RR"};
-  const char *label = panel_names[panel_number];
+static const char *const panel_names[] = {"LF", "RF", "LR", "RR"};
+static const int tire_label_size = DEFAULT_LABEL_FONT_SIZE * 85 / 100;
+
+typedef struct {
+  double fit, y, label_height, value_x, unit_x, baseline, pitch, status_y;
+} TPMSLayout;
+
+static bool measure_tpms_layout(cairo_t *cr, double qw, double qh,
+                                TPMSLayout *layout) {
+  const double margin = 8.0, gap = 5.0, label_gap = 8.0;
+  /* Reserve the same space for both unit systems and all samples. */
+  static const char *const reference_values[] = {"888", "-88", "-888"};
+  static const char *const reference_units[] = {"psi", "kPa", "°F", "°C"};
   cairo_text_extents_t ext;
-
-  if (!sample->available) {
-    set_rgba(cr, rp->base.foreground_color, 1.0);
-    set_label_font(cr, tire_label_size);
-    cairo_text_extents(cr, label, &ext);
-    draw_ink_aligned_text(cr, cx - ext.width / 2,
-                          cy - ext.y_bearing - ext.height / 2, label, false);
-    return;
-  }
-
-  const char *units[] = {str_from_unit_enum(rp->pressure_units),
-                         str_from_unit_enum(rp->temperature_units)};
-  char values[2][80];
-  snprintf(values[0], sizeof values[0], "%.0f", sample->pressure);
-  snprintf(values[1], sizeof values[1], "%.0f", sample->temperature);
-
-  /* Measure the entire group at nominal size, then fit it uniformly. */
-  double label_width, label_height, label_bearing;
   double max_label_width = 0, max_label_height = 0;
   double value_width = 0, unit_width = 0, ascent = 0, descent = 0;
   set_label_font(cr, tire_label_size);
-  cairo_text_extents(cr, label, &ext);
-  label_width = ext.width;
-  label_height = ext.height;
-  label_bearing = ext.y_bearing;
   for (int i = 0; i < 4; i++) {
     cairo_text_extents(cr, panel_names[i], &ext);
     if (ext.width > max_label_width) max_label_width = ext.width;
     if (ext.height > max_label_height) max_label_height = ext.height;
   }
-  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 40);
-  for (int i = 0; i < 2; i++) {
-    cairo_text_extents(cr, values[i], &ext);
+  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 30);
+  for (int i = 0; i < 3; i++) {
+    cairo_text_extents(cr, reference_values[i], &ext);
     if (ext.width > value_width) value_width = ext.width;
     if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
     if (ext.y_bearing + ext.height > descent)
       descent = ext.y_bearing + ext.height;
   }
-  /* Use the widest reading across all available tires for a common fit. */
-  for (int tire = 0; tire < 4; tire++) {
-    if (!rp->samples[tire].available) continue;
-    char reading[80];
-    for (int i = 0; i < 2; i++) {
-      snprintf(reading, sizeof reading, "%.0f", i == 0 ?
-               rp->samples[tire].pressure : rp->samples[tire].temperature);
-      cairo_text_extents(cr, reading, &ext);
-      if (ext.width > value_width) value_width = ext.width;
-      if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
-      if (ext.y_bearing + ext.height > descent)
-        descent = ext.y_bearing + ext.height;
-    }
-  }
   set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
-  for (int i = 0; i < 2; i++) {
-    cairo_text_extents(cr, units[i], &ext);
+  for (int i = 0; i < 4; i++) {
+    cairo_text_extents(cr, reference_units[i], &ext);
     if (ext.width > unit_width) unit_width = ext.width;
     if (-ext.y_bearing > ascent) ascent = -ext.y_bearing;
     if (ext.y_bearing + ext.height > descent)
       descent = ext.y_bearing + ext.height;
   }
   const double reading_width = value_width + gap + unit_width;
-  const double group_width = reading_width > max_label_width ? reading_width : max_label_width;
+  double group_width = reading_width > max_label_width ? reading_width : max_label_width;
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  cairo_text_extents(cr, "255.0 V  |  Unknown", &ext);
+  if (ext.width > group_width) group_width = ext.width;
+  cairo_font_extents_t footer;
+  cairo_font_extents(cr, &footer);
   const double pitch = ascent + descent + gap;
-  const double group_height = max_label_height + label_gap + pitch + ascent + descent;
+  const double group_height = max_label_height + label_gap + pitch + ascent + descent + gap + footer.ascent + footer.descent;
   double fit = (qw - 2 * margin) / group_width;
   double vertical_fit = (qh - 2 * margin) / group_height;
   if (vertical_fit < fit) fit = vertical_fit;
-  if (fit <= 0) return;
+  if (fit <= 0) return false;
   /* Avoid excessively large type in unusually elongated quadrants. */
   if (fit > 1.35) fit = 1.35;
 
-  cairo_save(cr);
-  cairo_translate(cr, cx, cy);
-  cairo_scale(cr, fit, fit);
   /* Use spare vertical space to separate the label from the readings.
    * Work in nominal coordinates after accounting for the fitted scale. */
   const double spare_height = (qh - 2 * margin) / fit - group_height;
-  const double extra_gap = spare_height > 0 ? spare_height * 0.25 : 0;
+  const double extra_gap = spare_height > 0 ? spare_height * 0.10 : 0;
   const double y = -(group_height + extra_gap) / 2;
   const double value_x = -reading_width / 2 + value_width;
   const double unit_x = value_x + gap;
   const double baseline = y + max_label_height + label_gap + extra_gap + ascent;
 
+  *layout = (TPMSLayout){fit, y, max_label_height, value_x, unit_x,
+                         baseline, pitch, baseline + pitch + descent + gap + footer.ascent};
+  return true;
+}
+
+static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
+                                int panel_number, bool top, bool right,
+                                double w, double h, const TPMSLayout *layout) {
+  const TPMSSample *sample = &rp->samples[panel_number];
+  const double qw = w / 2, qh = h / 2;
+  const double cx = (right ? 1.5 : 0.5) * qw;
+  const double cy = (top ? 0.5 : 1.5) * qh;
+  const char *label = panel_names[panel_number];
+  cairo_text_extents_t ext;
+  cairo_save(cr);
+  cairo_translate(cr, cx, cy);
+  cairo_scale(cr, layout->fit, layout->fit);
   set_rgba(cr, rp->base.foreground_color, 1.0);
   set_label_font(cr, tire_label_size);
-  draw_ink_aligned_text(cr, -label_width / 2, y + (max_label_height - label_height) / 2 - label_bearing, label, false);
+  cairo_text_extents(cr, label, &ext);
+  draw_ink_aligned_text(cr, -ext.width / 2,
+      layout->y + (layout->label_height - ext.height) / 2 - ext.y_bearing,
+      label, false);
+  if (!sample->available) {
+    cairo_restore(cr);
+    return;
+  }
+  const char *units[] = {str_from_unit_enum(rp->pressure_units),
+                         str_from_unit_enum(rp->temperature_units)};
+  char values[2][80];
+  snprintf(values[0], sizeof values[0], "%.0f", sample->pressure);
+  snprintf(values[1], sizeof values[1], "%.0f", sample->temperature);
   set_rgba(cr, sample->color, 1.0);
-  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 40);
+  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 30);
   for (int i = 0; i < 2; i++)
-    draw_ink_aligned_text(cr, value_x, baseline + i * pitch, values[i], true);
+    draw_ink_aligned_text(cr, layout->value_x, layout->baseline + i * layout->pitch, values[i], true);
   set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
   for (int i = 0; i < 2; i++)
-    draw_ink_aligned_text(cr, unit_x, baseline + i * pitch, units[i], false);
+    draw_ink_aligned_text(cr, layout->unit_x, layout->baseline + i * layout->pitch, units[i], false);
+  char battery[80];
+  snprintf(battery, sizeof battery, "%.1f V", sample->battery_voltage);
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  const char *status = !sample->leak_available ? "No Data" : sample->leak == 0 ? "Normal" : sample->leak == 1 ? "LEAK" : "Unknown";
+  cairo_text_extents_t separator_ext;
+  cairo_text_extents(cr, "|", &separator_ext);
+  const double gap = 5.0;
+  /* Fixed footer slots prevent status changes from shifting the battery. */
+  cairo_text_extents_t battery_ref, status_ref;
+  cairo_text_extents(cr, "255.0 V", &battery_ref);
+  cairo_text_extents(cr, "Unknown", &status_ref);
+  double left = -(battery_ref.width + status_ref.width + separator_ext.width + 2*gap)/2;
+  set_rgba(cr, sample->color, 1.0);
+  draw_ink_aligned_text(cr, left + battery_ref.width, layout->status_y, battery, true);
+  left += battery_ref.width + gap;
+  draw_ink_aligned_text(cr, left, layout->status_y, "|", false);
+  left += separator_ext.width + gap;
+  set_rgba(cr, sample->leak_available && sample->leak == 1 ? 0xff0000 : rp->base.foreground_color, 1.0);
+  draw_ink_aligned_text(cr, left, layout->status_y, status, false);
   cairo_restore(cr);
 }
 
@@ -184,8 +206,11 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   cairo_line_to(cr, w * 0.88, h / 2);
   cairo_stroke(cr);
 
-  for (int i = 0; i < 4; i++)
-    draw_tpms_sub_panel(cr, rp, i, i < 2, i % 2 != 0, w, h);
+  TPMSLayout layout;
+  if (measure_tpms_layout(cr, w / 2, h / 2, &layout)) {
+    for (int i = 0; i < 4; i++)
+      draw_tpms_sub_panel(cr, rp, i, i < 2, i % 2 != 0, w, h, &layout);
+  }
 
   cairo_stroke(cr);
   cairo_restore(cr);

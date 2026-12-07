@@ -72,6 +72,7 @@ static bool gps_update(Panel *p) {
     } else {
       for (unsigned int j = 0; j < counts[i]; j++) {
         PanelValue *sample = &rp->samples[starts[i] + j];
+        sample->state = state;
         sample->value = values[j];
         sample->color = state == TIMEOUT ? p->timeout_warn_color
                                          : get_fg_color(p, values[j]);
@@ -100,20 +101,20 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
 
   static const unsigned int indices[] = {0, 1, 2, 6, 7, 3, 8, 9, 10, 4, 5};
   static const char *const labels[] = {"lat", "long", "speed", "h-motion",
-      "v-motion", "alt", "x-accel", "y-accel", "z-accel", "sat count", "gps"};
+      "v-motion", "alt", "x-accel", "y-accel", "z-accel", "sat count", "Status"};
   /* Use one column in narrow panels and two in wider panels. */
   const int columns = width >= height * 0.85 ? 2 : 1;
   const int rows = columns == 2 ? 6 : 11;
   const double column_width = (double)width / columns;
-  const double top_margin = height * 0.05;
+  const double top_margin = height * 0.035;
   const double row_height = (height - top_margin) / (rows + 1);
-  const double margin = column_width * 0.05;
-  const double value_right = column_width * 0.48;
-  const double label_left = column_width * 0.54;
+  const double margin = column_width * 0.035;
+  const double value_right = column_width * 0.50;
+  const double label_left = column_width * 0.53;
   const double value_width = value_right - margin;
   const double label_width = column_width - margin - label_left;
-  double value_size = row_height * 0.65;
-  double label_size = row_height * 0.48;
+  double value_size = row_height * 0.82;
+  double label_size = row_height * 0.65;
   cairo_text_extents_t ext;
   char values[11][80];
 
@@ -122,7 +123,12 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   for (unsigned int i = 0; i < 11; i++) {
     const PanelValue *sample = &rp->samples[indices[i]];
     values[i][0] = '\0';
-    if (sample->available) {
+    if (indices[i] == ECUMASTERS_GPS_STATUS_REGISTER) {
+      const char *status = !sample->available || sample->state != VALID ? "No Data" :
+          sample->value == 1 ? "No Fix" : sample->value == 3 ? "GPS-2D" :
+          sample->value == 4 ? "GPS-3D" : "Unknown";
+      snprintf(values[i], sizeof values[i], "%s", status);
+    } else if (sample->available) {
       snprintf(values[i], sizeof values[i],
                indices[i] == ECUMASTERS_SAT_COUNT_REGISTER ? "%.0f" : "%.1f",
                indices[i] == ECUMASTERS_SAT_COUNT_REGISTER ?
@@ -144,8 +150,15 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
     const double x = column * column_width;
     const double y = top_margin + (row + 0.72) * row_height;
     if (values[i][0]) {
-      set_digital_font(cr, value_size);
-      set_rgba(cr, rp->samples[indices[i]].color, 1.0);
+      if (indices[i] == ECUMASTERS_GPS_STATUS_REGISTER) {
+        set_label_font(cr, label_size);
+        cairo_text_extents(cr, values[i], &ext);
+        if (ext.width > value_width) set_label_font(cr, label_size * value_width / ext.width);
+        set_rgba(cr, rp->base.foreground_color, 1.0);
+      } else {
+        set_digital_font(cr, value_size);
+        set_rgba(cr, rp->samples[indices[i]].color, 1.0);
+      }
       draw_ink_aligned_text(cr, x + value_right, y, values[i], true);
     }
     set_label_font(cr, label_size);
@@ -154,7 +167,7 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   }
 
   if (rp->time_available) {
-    double time_size = row_height * 0.58;
+    double time_size = row_height * 0.72;
     set_digital_font(cr, time_size);
     cairo_text_extents(cr, rp->local_time, &ext);
     if (ext.width > width * 0.9)

@@ -22,6 +22,7 @@ struct Sensor {
   size_t n_values;
   double offset;
   double scale;
+  uint32_t mask; /* zero means unmasked */
   bool is_signed;
   unsigned int little_endian;
   unsigned int data_register_id;

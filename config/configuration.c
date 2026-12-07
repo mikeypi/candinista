@@ -67,6 +67,7 @@ void configuration_free(Configuration *d) {
     free(d->sensors[i].x_values);
     free(d->sensors[i].y_values);
   }
+  free(d->logging_frames);
   free(d->panels);
   free(d->sensors);
   free(d);

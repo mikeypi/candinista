@@ -35,6 +35,7 @@
 /* data logging stuff */
 
 extern int data_logging;
+extern bool logging_full_capture;
 
 /* interpolation stuff */
 extern bool interpolation_validate(const double *x, size_t count);

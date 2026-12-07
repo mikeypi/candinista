@@ -12,6 +12,7 @@
 typedef struct {
   char *name, *can_id, *scale;
   double offset;
+  unsigned int mask;
   bool is_signed, little_endian, multiplexed;
   int can_data_offset, can_data_width;
   char *reg;
@@ -51,7 +52,11 @@ typedef struct {
   X(rear_left_battery_voltage) \
   X(rear_right_pressure) \
   X(rear_right_temperature) \
-  X(rear_right_battery_voltage)
+  X(rear_right_battery_voltage) \
+  X(front_left_leak) \
+  X(front_right_leak) \
+  X(rear_left_leak) \
+  X(rear_right_leak)
 
 typedef struct {
 #define INPUT_MEMBER(name) char *name;
@@ -72,6 +77,18 @@ typedef struct {
 } PanelYaml;
 
 typedef struct {
+  char *can_id;
+  unsigned int interval_ms;
+} LoggingFrameYaml;
+
+typedef struct {
+  char *default_interval_ms;
+  LoggingFrameYaml *frames;
+  unsigned int frames_count;
+} LoggingYaml;
+
+typedef struct {
+  LoggingYaml *logging;
   PanelYaml *panels;
   unsigned int panels_count;
   SensorYaml *sensors;
@@ -90,6 +107,7 @@ static const cyaml_schema_field_t sensor_fields[] = {
   CYAML_FIELD_STRING_PTR("register", CYAML_FLAG_POINTER, SensorYaml, reg, 1, 79),
   CYAML_FIELD_STRING_PTR("scale", OPT, SensorYaml, scale, 1, 128),
   CYAML_FIELD_FLOAT("offset", CYAML_FLAG_OPTIONAL, SensorYaml, offset),
+  CYAML_FIELD_UINT("mask", CYAML_FLAG_OPTIONAL, SensorYaml, mask),
   CYAML_FIELD_BOOL("signed", CYAML_FLAG_OPTIONAL, SensorYaml, is_signed),
   CYAML_FIELD_BOOL("little_endian", CYAML_FLAG_OPTIONAL, SensorYaml, little_endian),
   CYAML_FIELD_BOOL("multiplexed", CYAML_FLAG_OPTIONAL, SensorYaml, multiplexed),
@@ -140,7 +158,21 @@ static const cyaml_schema_field_t panel_fields[] = {
 static const cyaml_schema_value_t panel_value = {
   CYAML_VALUE_MAPPING(CYAML_FLAG_DEFAULT, PanelYaml, panel_fields),
 };
+static const cyaml_schema_field_t logging_frame_fields[] = {
+  CYAML_FIELD_STRING_PTR("can_id", CYAML_FLAG_POINTER, LoggingFrameYaml, can_id, 1, 32),
+  CYAML_FIELD_UINT("interval_ms", CYAML_FLAG_DEFAULT, LoggingFrameYaml, interval_ms),
+  CYAML_FIELD_END
+};
+static const cyaml_schema_value_t logging_frame_value = {
+  CYAML_VALUE_MAPPING(CYAML_FLAG_DEFAULT, LoggingFrameYaml, logging_frame_fields),
+};
+static const cyaml_schema_field_t logging_fields[] = {
+  CYAML_FIELD_STRING_PTR("default_interval_ms", OPT, LoggingYaml, default_interval_ms, 1, 32),
+  CYAML_FIELD_SEQUENCE("frames", OPT, LoggingYaml, frames, &logging_frame_value, 0, INT_MAX),
+  CYAML_FIELD_END
+};
 static const cyaml_schema_field_t root_fields[] = {
+  CYAML_FIELD_MAPPING("logging", OPT, RootYaml, logging, logging_fields),
   CYAML_FIELD_SEQUENCE("sensors", CYAML_FLAG_POINTER, RootYaml, sensors, &sensor_value, 0, INT_MAX),
   CYAML_FIELD_SEQUENCE("panels", OPT, RootYaml, panels, &panel_value, 0, INT_MAX),
   CYAML_FIELD_END
@@ -171,6 +203,9 @@ static const char *validate_sensor(const SensorYaml *y, Sensor *s) {
   if (y -> timeout < 0)
     return "invalid timeout";
   s -> can_id = (uint32_t)id;
+  if (y->mask && (y->is_signed || (uint64_t)y->mask >= (UINT64_C(1) << (8 * y->can_data_width))))
+    return "invalid unsigned field mask";
+  s->mask = y->mask;
   s -> is_signed = y -> is_signed;
   s -> multiplexed = y -> multiplexed;
   if (s -> multiplexed && (y -> multiplexer_offset >= 8 || y -> multiplexer_value > 255))
@@ -240,7 +275,8 @@ static bool read_color(const char *s, int *out) {
 }
 static panel_type read_panel_type(const char *s) {
   static const char *names[] = {"radial_pressure", "radial_temperature",
-    "linear_pressure", "linear_temperature", "info", "tpms", "gps", "text"};
+    "linear_pressure", "linear_temperature", "info", "tpms", "gps", "text",
+    "vertical_linear_pressure", "vertical_linear_temperature"};
   for (unsigned int i = 0; i < G_N_ELEMENTS(names); ++i)
     if (!g_ascii_strcasecmp(s, names[i])) return (panel_type)i;
   return UNKNOWN_PANEL;
@@ -302,6 +338,8 @@ static const InputSlot tpms_inputs[] = {
   INPUT_rear_right_pressure,
   INPUT_rear_right_temperature,
   INPUT_rear_right_battery_voltage,
+  INPUT_front_left_leak, INPUT_front_right_leak,
+  INPUT_rear_left_leak, INPUT_rear_right_leak,
 };
 
 static const InputSlot *panel_inputs(panel_type type, unsigned int *count) {
@@ -309,6 +347,7 @@ static const InputSlot *panel_inputs(panel_type type, unsigned int *count) {
   case GPS_PANEL: *count = G_N_ELEMENTS(gps_inputs); return gps_inputs;
   case TPMS_PANEL: *count = G_N_ELEMENTS(tpms_inputs); return tpms_inputs;
   case RADIAL_PRESSURE_PANEL: case RADIAL_TEMPERATURE_PANEL:
+  case VERTICAL_LINEAR_PRESSURE_PANEL: case VERTICAL_LINEAR_TEMPERATURE_PANEL:
   case LINEAR_PRESSURE_PANEL: case LINEAR_TEMPERATURE_PANEL: case TEXT_PANEL:
     *count = G_N_ELEMENTS(single_inputs); return single_inputs;
   default: *count = 0; return NULL;
@@ -357,7 +396,8 @@ static const char *validate_panel(const PanelYaml *y, PanelValidated *v, GHashTa
       y -> column_index > INT_MAX - v -> column_span)
     return "panel extent exceeds integer range";
   bool gauge = type == RADIAL_PRESSURE_PANEL || type == RADIAL_TEMPERATURE_PANEL ||
-               type == LINEAR_PRESSURE_PANEL || type == LINEAR_TEMPERATURE_PANEL;
+               type == LINEAR_PRESSURE_PANEL || type == LINEAR_TEMPERATURE_PANEL ||
+               type == VERTICAL_LINEAR_PRESSURE_PANEL || type == VERTICAL_LINEAR_TEMPERATURE_PANEL;
   unsigned int expected;
   const InputSlot *slots = panel_inputs(type, &expected);
   bool allowed[INPUT_COUNT] = {false};
@@ -366,6 +406,10 @@ static const char *validate_panel(const PanelYaml *y, PanelValidated *v, GHashTa
     InputSlot slot = slots[i];
     allowed[slot] = true;
     const char *symbol = input_get(&y -> registers, slot);
+    if (!symbol && type == TPMS_PANEL && i >= 12) {
+      v->register_ids[i] = RLAST;
+      continue;
+    }
     if (!symbol) {
       fprintf(stderr, "missing panel input: %s\n", input_descriptors[slot].name);
       return "missing required panel input";
@@ -449,7 +493,9 @@ static const char *construct_panel(const PanelYaml *y, const PanelValidated *v, 
     break;
   }
   case LINEAR_PRESSURE_PANEL:
-  case LINEAR_TEMPERATURE_PANEL: {
+  case LINEAR_TEMPERATURE_PANEL:
+  case VERTICAL_LINEAR_PRESSURE_PANEL:
+  case VERTICAL_LINEAR_TEMPERATURE_PANEL: {
     LinearPanel *l = (LinearPanel *)p;
     l -> min = min;
     l -> max = max;
@@ -504,6 +550,43 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   Sensor *validated = NULL;
   PanelValidated *pv = NULL;
   gint64 *times = NULL;
+  cfg->logging_default_interval_ms = DEFAULT_LOG_INTERVAL_MS;
+  if (root->logging) {
+    const LoggingYaml *log = root->logging;
+    if (log->default_interval_ms) {
+      const char *s = log->default_interval_ms;
+      char *end;
+      errno = 0;
+      unsigned long v = strtoul(s, &end, 10);
+      if (!g_ascii_isdigit(*s) || errno || *end || v > UINT_MAX) {
+        fprintf(stderr, "%s: invalid logging default_interval_ms\n", path);
+        goto cleanup;
+      }
+      cfg->logging_default_interval_ms = (unsigned int)v;
+    }
+    if (log->frames_count) {
+      cfg->logging_frames = calloc(log->frames_count, sizeof(*cfg->logging_frames));
+      if (!cfg->logging_frames) goto oom;
+    }
+    for (unsigned int i = 0; i < log->frames_count; ++i) {
+      const char *s = log->frames[i].can_id;
+      char *end;
+      errno = 0;
+      unsigned long id = strtoul(s, &end, 16);
+      if (!g_ascii_isxdigit(*s) || errno || *end || id > 0x1fffffffUL) {
+        fprintf(stderr, "%s: invalid logging CAN ID: %s\n", path, s);
+        goto cleanup;
+      }
+      for (unsigned int j = 0; j < i; ++j) {
+        if (cfg->logging_frames[j].can_id == id) {
+          fprintf(stderr, "%s: duplicate logging CAN ID: %s\n", path, s);
+          goto cleanup;
+        }
+      }
+      cfg->logging_frames[i] = (LoggingFrame){(uint32_t)id, log->frames[i].interval_ms};
+    }
+    cfg->logging_frame_count = log->frames_count;
+  }
   if (n > RLAST - RZERO) {
     fprintf(stderr, "%s: too many sensor registers (maximum %d)\n", path, RLAST - RZERO);
     goto cleanup;
@@ -609,6 +692,7 @@ static void export_sensor(const Sensor *s, SensorYaml *y, SensorSave *b) {
   y -> timeout = register_get_timeout(s -> data_register_id);
   y -> scale = g_ascii_dtostr(b -> scale, sizeof b -> scale, s -> scale);
   y -> offset = s -> offset;
+  y->mask = s->mask;
   y -> is_signed = s -> is_signed;
   y -> little_endian = s -> little_endian;
   y -> multiplexed = s -> multiplexed;
@@ -652,6 +736,7 @@ static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b,
   if (p -> data_register_id_count != expected) return false;
   for (unsigned int i = 0; i < expected; ++i) {
     unsigned int id = p -> data_register_ids[i];
+    if (p->type == TPMS_PANEL && i >= 12 && id == RLAST) continue;
     if (id >= RLAST || !symbols[id]) return false;
     input_set(&y -> registers, slots[i], symbols[id]);
   }
@@ -667,7 +752,9 @@ static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b,
     break;
   }
   case LINEAR_PRESSURE_PANEL:
-  case LINEAR_TEMPERATURE_PANEL: {
+  case LINEAR_TEMPERATURE_PANEL:
+  case VERTICAL_LINEAR_PRESSURE_PANEL:
+  case VERTICAL_LINEAR_TEMPERATURE_PANEL: {
     const LinearPanel *l = (const LinearPanel *)p;
     y -> min_value = g_ascii_dtostr(b -> min, sizeof b -> min, l -> min);
     y -> max_value = g_ascii_dtostr(b -> max, sizeof b -> max, l -> max);
@@ -705,6 +792,13 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
   if (!fp || !cfg || cfg -> sensor_count < 0 || cfg -> panel_count < 0)
     return false;
   RootYaml root = {0};
+  char default_interval[32];
+  LoggingYaml logging = {0};
+  char (*logging_ids)[32] = NULL;
+  g_snprintf(default_interval, sizeof default_interval, "%u", cfg->logging_default_interval_ms);
+  logging.default_interval_ms = default_interval;
+  logging.frames_count = cfg->logging_frame_count;
+  root.logging = &logging;
   root.sensors_count = (unsigned int)cfg -> sensor_count;
   root.panels_count = (unsigned int)cfg -> panel_count;
   size_t ns = root.sensors_count ? root.sensors_count : 1;
@@ -719,6 +813,16 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
   if (!root.sensors || !root.panels || !sb || !pb) {
     fprintf(stderr, "YAML export: out of memory\n");
     goto cleanup;
+  }
+  if (logging.frames_count) {
+    logging.frames = calloc(logging.frames_count, sizeof(*logging.frames));
+    logging_ids = calloc(logging.frames_count, sizeof(*logging_ids));
+    if (!logging.frames || !logging_ids) goto cleanup;
+    for (unsigned int i = 0; i < logging.frames_count; ++i) {
+      g_snprintf(logging_ids[i], sizeof logging_ids[i], "0x%x", cfg->logging_frames[i].can_id);
+      logging.frames[i].can_id = logging_ids[i];
+      logging.frames[i].interval_ms = cfg->logging_frames[i].interval_ms;
+    }
   }
   char *symbols[RLAST - RZERO] = {0};
   for (unsigned int i = 0; i < root.sensors_count; ++i) {
@@ -747,6 +851,8 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
   if (!ok) fprintf(stderr, "YAML export: output write failed\n");
 cleanup:
   if (output) cyaml_config.mem_fn(cyaml_config.mem_ctx, output, 0);
+  free(logging.frames);
+  free(logging_ids);
   free(root.sensors);
   free(root.panels);
   free(sb);

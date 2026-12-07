@@ -13,6 +13,10 @@ char *string_from_panel_type_enum(const panel_type t) {
     return ("linear_pressure");
   case LINEAR_TEMPERATURE_PANEL:
     return ("linear_temperature");
+  case VERTICAL_LINEAR_PRESSURE_PANEL:
+    return "vertical_linear_pressure";
+  case VERTICAL_LINEAR_TEMPERATURE_PANEL:
+    return "vertical_linear_temperature";
   case INFO_PANEL:
     return ("info");
   case TPMS_PANEL:
@@ -36,6 +40,8 @@ Panel *panel_create(panel_type type) {
     break;
   case LINEAR_PRESSURE_PANEL:
   case LINEAR_TEMPERATURE_PANEL:
+  case VERTICAL_LINEAR_PRESSURE_PANEL:
+  case VERTICAL_LINEAR_TEMPERATURE_PANEL:
     p = create_linear_gauge_panel();
     break;
   case INFO_PANEL:

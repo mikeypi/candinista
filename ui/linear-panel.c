@@ -16,6 +16,49 @@ static bool linear_update(Panel *p) {
   return panel_update_value(p, rp->units, &rp->sample);
 }
 
+/* Draw in logical coordinates, extending the bar vertically in tall cells. */
+static void draw_vertical_content(cairo_t *cr, const LinearPanel *p,
+                                  int width, int height) {
+  double scale = fmin(width / 240.0, height / 340.0);
+  double w = width / scale, h = height / scale;
+  double x = (w - 200.0) / 2.0 + 15.0;
+  double top = 60.0, bottom = h - 115.0;
+  double step = (bottom - top) / p->bargraph_segment_count;
+  int color = p->sample.color;
+  cairo_scale(cr, scale, scale);
+  cairo_set_line_width(cr, 2.0);
+  set_rgba(cr, color, 1.0);
+  for (int i = 0; i < p->bargraph_segment_count; ++i) {
+    double y = bottom - (i + 1) * step + 2.0;
+    double sh = step - 4.0;
+    if (p->sample.value > p->bargraph_segments[i].max && sh > 4.0) {
+      cairo_rectangle(cr, x + 2, y + 2, 56, sh - 4);
+      cairo_fill(cr);
+    }
+    cairo_rectangle(cr, x, y, 60, sh);
+    cairo_stroke(cr);
+  }
+  for (int i = 0; i <= 4; ++i) {
+    double fraction = i / 4.0;
+    double y = bottom - fraction * (bottom - top);
+    cairo_move_to(cr, x + 65, y);
+    cairo_line_to(cr, x + 75, y);
+    cairo_stroke(cr);
+    draw_scale_value(cr, x + 165, y + 8,
+                     p->min + fraction * (p->max - p->min), 4, color);
+  }
+  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE);
+  cairo_text_extents_t ext;
+  cairo_text_extents(cr, p->label, &ext);
+  if (ext.width > w - 30.0)
+    set_label_font(cr, DEFAULT_LABEL_FONT_SIZE * (w - 30.0) / ext.width);
+  cairo_text_extents(cr, p->label, &ext);
+  draw_ink_aligned_text(cr, (w - ext.width) / 2.0, 38.0, p->label, false);
+  draw_formatted_value(cr, w / 2.0, h - 45.0, p->sample.value,
+                       p->output_format, 48.0, VALUE_STANDARD, color, true, true);
+  draw_units(cr, w - 20.0, h - 12.0, p->units, color);
+}
+
 void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
                              int height, gpointer user_data) {
   (void)area;
@@ -31,6 +74,13 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
     return;
 
   if (!rp->sample.available) {
+    cairo_restore(cr);
+    return;
+  }
+
+  if (rp->base.type == VERTICAL_LINEAR_PRESSURE_PANEL ||
+      rp->base.type == VERTICAL_LINEAR_TEMPERATURE_PANEL) {
+    draw_vertical_content(cr, rp, width, height);
     cairo_restore(cr);
     return;
   }

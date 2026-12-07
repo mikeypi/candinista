@@ -50,6 +50,7 @@ void sensor_print(FILE *fp, const Sensor *s) {
     fprintf(fp, "    scale: %.17g\n", s -> scale);
   }
 
+  if (s->mask) fprintf(fp, "    mask: %u\n", s->mask);
   if (s -> multiplexed) {
     fprintf(fp, "    multiplexed: true\n");
     fprintf(fp, "    multiplexer_value: %u\n", s -> multiplexer_value);
@@ -88,6 +89,8 @@ bool sensor_decode(const Sensor *s, const struct can_frame *frame,
             x |= (uint32_t) frame -> data[offset + i] << (8 * i);
         }
     }
+
+    if (s->mask) x &= s->mask;
 
     /* Convert to signed or unsigned engineering value. */
 

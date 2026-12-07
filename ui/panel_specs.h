@@ -88,6 +88,9 @@ typedef struct {
   double pressure;
   double temperature;
   double battery_voltage;
+  double leak;
+  bool leak_available;
+  register_state state;
   int color;
   bool available;
 } TPMSSample;
