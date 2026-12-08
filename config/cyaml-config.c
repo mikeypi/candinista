@@ -88,7 +88,7 @@ typedef struct {
 } LoggingYaml;
 
 typedef struct {
-  LoggingYaml *logging;
+  LoggingYaml logging;
   PanelYaml *panels;
   unsigned int panels_count;
   SensorYaml *sensors;
@@ -172,7 +172,7 @@ static const cyaml_schema_field_t logging_fields[] = {
   CYAML_FIELD_END
 };
 static const cyaml_schema_field_t root_fields[] = {
-  CYAML_FIELD_MAPPING("logging", OPT, RootYaml, logging, logging_fields),
+  CYAML_FIELD_MAPPING("logging", CYAML_FLAG_OPTIONAL, RootYaml, logging, logging_fields),
   CYAML_FIELD_SEQUENCE("sensors", CYAML_FLAG_POINTER, RootYaml, sensors, &sensor_value, 0, INT_MAX),
   CYAML_FIELD_SEQUENCE("panels", OPT, RootYaml, panels, &panel_value, 0, INT_MAX),
   CYAML_FIELD_END
@@ -203,9 +203,9 @@ static const char *validate_sensor(const SensorYaml *y, Sensor *s) {
   if (y -> timeout < 0)
     return "invalid timeout";
   s -> can_id = (uint32_t)id;
-  if (y->mask && (y->is_signed || (uint64_t)y->mask >= (UINT64_C(1) << (8 * y->can_data_width))))
+  if (y -> mask && (y -> is_signed || (uint64_t)y -> mask >= (UINT64_C(1) << (8 * y -> can_data_width))))
     return "invalid unsigned field mask";
-  s->mask = y->mask;
+  s -> mask = y -> mask;
   s -> is_signed = y -> is_signed;
   s -> multiplexed = y -> multiplexed;
   if (s -> multiplexed && (y -> multiplexer_offset >= 8 || y -> multiplexer_value > 255))
@@ -407,7 +407,7 @@ static const char *validate_panel(const PanelYaml *y, PanelValidated *v, GHashTa
     allowed[slot] = true;
     const char *symbol = input_get(&y -> registers, slot);
     if (!symbol && type == TPMS_PANEL && i >= 12) {
-      v->register_ids[i] = RLAST;
+      v -> register_ids[i] = RLAST;
       continue;
     }
     if (!symbol) {
@@ -550,11 +550,11 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   Sensor *validated = NULL;
   PanelValidated *pv = NULL;
   gint64 *times = NULL;
-  cfg->logging_default_interval_ms = DEFAULT_LOG_INTERVAL_MS;
-  if (root->logging) {
-    const LoggingYaml *log = root->logging;
-    if (log->default_interval_ms) {
-      const char *s = log->default_interval_ms;
+  cfg -> logging_default_interval_ms = DEFAULT_LOG_INTERVAL_MS;
+  {
+    const LoggingYaml *log = &root -> logging;
+    if (log -> default_interval_ms) {
+      const char *s = log -> default_interval_ms;
       char *end;
       errno = 0;
       unsigned long v = strtoul(s, &end, 10);
@@ -562,14 +562,14 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
         fprintf(stderr, "%s: invalid logging default_interval_ms\n", path);
         goto cleanup;
       }
-      cfg->logging_default_interval_ms = (unsigned int)v;
+      cfg -> logging_default_interval_ms = (unsigned int)v;
     }
-    if (log->frames_count) {
-      cfg->logging_frames = calloc(log->frames_count, sizeof(*cfg->logging_frames));
-      if (!cfg->logging_frames) goto oom;
+    if (log -> frames_count) {
+      cfg -> logging_frames = calloc(log -> frames_count, sizeof(*cfg -> logging_frames));
+      if (!cfg -> logging_frames) goto oom;
     }
-    for (unsigned int i = 0; i < log->frames_count; ++i) {
-      const char *s = log->frames[i].can_id;
+    for (unsigned int i = 0; i < log -> frames_count; ++i) {
+      const char *s = log -> frames[i].can_id;
       char *end;
       errno = 0;
       unsigned long id = strtoul(s, &end, 16);
@@ -578,14 +578,14 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
         goto cleanup;
       }
       for (unsigned int j = 0; j < i; ++j) {
-        if (cfg->logging_frames[j].can_id == id) {
+        if (cfg -> logging_frames[j].can_id == id) {
           fprintf(stderr, "%s: duplicate logging CAN ID: %s\n", path, s);
           goto cleanup;
         }
       }
-      cfg->logging_frames[i] = (LoggingFrame){(uint32_t)id, log->frames[i].interval_ms};
+      cfg -> logging_frames[i] = (LoggingFrame){(uint32_t)id, log -> frames[i].interval_ms};
     }
-    cfg->logging_frame_count = log->frames_count;
+    cfg -> logging_frame_count = log -> frames_count;
   }
   if (n > RLAST - RZERO) {
     fprintf(stderr, "%s: too many sensor registers (maximum %d)\n", path, RLAST - RZERO);
@@ -692,7 +692,7 @@ static void export_sensor(const Sensor *s, SensorYaml *y, SensorSave *b) {
   y -> timeout = register_get_timeout(s -> data_register_id);
   y -> scale = g_ascii_dtostr(b -> scale, sizeof b -> scale, s -> scale);
   y -> offset = s -> offset;
-  y->mask = s->mask;
+  y -> mask = s -> mask;
   y -> is_signed = s -> is_signed;
   y -> little_endian = s -> little_endian;
   y -> multiplexed = s -> multiplexed;
@@ -736,7 +736,7 @@ static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b,
   if (p -> data_register_id_count != expected) return false;
   for (unsigned int i = 0; i < expected; ++i) {
     unsigned int id = p -> data_register_ids[i];
-    if (p->type == TPMS_PANEL && i >= 12 && id == RLAST) continue;
+    if (p -> type == TPMS_PANEL && i >= 12 && id == RLAST) continue;
     if (id >= RLAST || !symbols[id]) return false;
     input_set(&y -> registers, slots[i], symbols[id]);
   }
@@ -793,12 +793,10 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
     return false;
   RootYaml root = {0};
   char default_interval[32];
-  LoggingYaml logging = {0};
   char (*logging_ids)[32] = NULL;
-  g_snprintf(default_interval, sizeof default_interval, "%u", cfg->logging_default_interval_ms);
-  logging.default_interval_ms = default_interval;
-  logging.frames_count = cfg->logging_frame_count;
-  root.logging = &logging;
+  g_snprintf(default_interval, sizeof default_interval, "%u", cfg -> logging_default_interval_ms);
+  root.logging.default_interval_ms = default_interval;
+  root.logging.frames_count = cfg -> logging_frame_count;
   root.sensors_count = (unsigned int)cfg -> sensor_count;
   root.panels_count = (unsigned int)cfg -> panel_count;
   size_t ns = root.sensors_count ? root.sensors_count : 1;
@@ -814,14 +812,14 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
     fprintf(stderr, "YAML export: out of memory\n");
     goto cleanup;
   }
-  if (logging.frames_count) {
-    logging.frames = calloc(logging.frames_count, sizeof(*logging.frames));
-    logging_ids = calloc(logging.frames_count, sizeof(*logging_ids));
-    if (!logging.frames || !logging_ids) goto cleanup;
-    for (unsigned int i = 0; i < logging.frames_count; ++i) {
-      g_snprintf(logging_ids[i], sizeof logging_ids[i], "0x%x", cfg->logging_frames[i].can_id);
-      logging.frames[i].can_id = logging_ids[i];
-      logging.frames[i].interval_ms = cfg->logging_frames[i].interval_ms;
+  if (root.logging.frames_count) {
+    root.logging.frames = calloc(root.logging.frames_count, sizeof(*root.logging.frames));
+    logging_ids = calloc(root.logging.frames_count, sizeof(*logging_ids));
+    if (!root.logging.frames || !logging_ids) goto cleanup;
+    for (unsigned int i = 0; i < root.logging.frames_count; ++i) {
+      g_snprintf(logging_ids[i], sizeof logging_ids[i], "0x%x", cfg -> logging_frames[i].can_id);
+      root.logging.frames[i].can_id = logging_ids[i];
+      root.logging.frames[i].interval_ms = cfg -> logging_frames[i].interval_ms;
     }
   }
   char *symbols[RLAST - RZERO] = {0};
@@ -851,7 +849,7 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
   if (!ok) fprintf(stderr, "YAML export: output write failed\n");
 cleanup:
   if (output) cyaml_config.mem_fn(cyaml_config.mem_ctx, output, 0);
-  free(logging.frames);
+  free(root.logging.frames);
   free(logging_ids);
   free(root.sensors);
   free(root.panels);
