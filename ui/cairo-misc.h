@@ -57,6 +57,11 @@ extern void rounded_rectangle(cairo_t *, double, double, double, double,
                               double);
 
 extern void set_rgba(cairo_t *cr, unsigned int color, double alpha);
+extern unsigned int vfd_color(const Panel *, unsigned int, register_state);
+extern void draw_vfd_segment(cairo_t *, double, double, double, double,
+                             unsigned int, bool, double);
+extern int vfd_ticks(double min, double max, double ticks[8]);
+extern void draw_vfd_units(cairo_t *, double, double, unit_type, unsigned int);
 
 /* Apply a centered, uniform transform. Caller saves/restores the context.
  * Returns false for invalid dimensions, without modifying the context. */
@@ -75,5 +80,8 @@ extern bool begin_panel_draw(cairo_t *, const Panel *, int, int);
 extern bool begin_panel_content(cairo_t *, int, int, double, double, bool);
 /* Align ink bounds (including side bearings), retaining the baseline. */
 extern void draw_ink_aligned_text(cairo_t *, double, double, const char *, bool);
+
+extern void theme_font(cairo_t *, const Panel *, double, bool);
+extern void analog_face(cairo_t *, double, double);
 
 #endif

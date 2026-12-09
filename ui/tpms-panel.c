@@ -63,10 +63,10 @@ static const char *const panel_names[] = {"LF", "RF", "LR", "RR"};
 static const int tire_label_size = DEFAULT_LABEL_FONT_SIZE * 85 / 100;
 
 typedef struct {
-  double fit, y, label_height, value_x, unit_x, baseline, pitch, status_y;
+  double fit, y, label_height, value_x, unit_x, baseline, pitch, status_y, pressure_size;
 } TPMSLayout;
 
-static bool measure_tpms_layout(cairo_t *cr, double qw, double qh,
+static bool measure_tpms_layout(cairo_t *cr, double qw, double qh, const Panel *panel,
                                 TPMSLayout *layout) {
   const double margin = 8.0, gap = 5.0, label_gap = 8.0;
   /* Reserve the same space for both unit systems and all samples. */
@@ -75,13 +75,15 @@ static bool measure_tpms_layout(cairo_t *cr, double qw, double qh,
   cairo_text_extents_t ext;
   double max_label_width = 0, max_label_height = 0;
   double value_width = 0, unit_width = 0, ascent = 0, descent = 0;
-  set_label_font(cr, tire_label_size);
+  theme_font(cr, panel, tire_label_size, false);
   for (int i = 0; i < 4; i++) {
     cairo_text_extents(cr, panel_names[i], &ext);
     if (ext.width > max_label_width) max_label_width = ext.width;
     if (ext.height > max_label_height) max_label_height = ext.height;
   }
-  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 30);
+  const double pressure_size = (DEFAULT_VALUE_FONT_SIZE - 30) *
+      (panel->theme == DISPLAY_ANALOG_1970S ? 1.2 : 1.0);
+  theme_font(cr, panel, pressure_size, true);
   for (int i = 0; i < 3; i++) {
     cairo_text_extents(cr, reference_values[i], &ext);
     if (ext.width > value_width) value_width = ext.width;
@@ -89,7 +91,7 @@ static bool measure_tpms_layout(cairo_t *cr, double qw, double qh,
     if (ext.y_bearing + ext.height > descent)
       descent = ext.y_bearing + ext.height;
   }
-  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  theme_font(cr, panel, DEFAULT_LABEL_FONT_SIZE - 15, false);
   for (int i = 0; i < 4; i++) {
     cairo_text_extents(cr, reference_units[i], &ext);
     if (ext.width > unit_width) unit_width = ext.width;
@@ -99,7 +101,7 @@ static bool measure_tpms_layout(cairo_t *cr, double qw, double qh,
   }
   const double reading_width = value_width + gap + unit_width;
   double group_width = reading_width > max_label_width ? reading_width : max_label_width;
-  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  theme_font(cr, panel, DEFAULT_LABEL_FONT_SIZE - 15, false);
   cairo_text_extents(cr, "255.0 V  |  Unknown", &ext);
   if (ext.width > group_width) group_width = ext.width;
   cairo_font_extents_t footer;
@@ -123,7 +125,7 @@ static bool measure_tpms_layout(cairo_t *cr, double qw, double qh,
   const double baseline = y + max_label_height + label_gap + extra_gap + ascent;
 
   *layout = (TPMSLayout){fit, y, max_label_height, value_x, unit_x,
-                         baseline, pitch, baseline + pitch + descent + gap + footer.ascent};
+                         baseline, pitch, baseline + pitch + descent + gap + footer.ascent, pressure_size};
   return true;
 }
 
@@ -131,16 +133,17 @@ static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
                                 int panel_number, bool top, bool right,
                                 double w, double h, const TPMSLayout *layout) {
   const TPMSSample *sample = &rp->samples[panel_number];
-  const double qw = w / 2, qh = h / 2;
-  const double cx = (right ? 1.5 : 0.5) * qw;
+  const bool analog = rp->base.theme == DISPLAY_ANALOG_1970S;
+  const double qw = analog ? w * 0.39 : w / 2, qh = h / 2;
+  const double cx = right ? w-qw/2 : qw/2;
   const double cy = (top ? 0.5 : 1.5) * qh;
   const char *label = panel_names[panel_number];
   cairo_text_extents_t ext;
   cairo_save(cr);
   cairo_translate(cr, cx, cy);
   cairo_scale(cr, layout->fit, layout->fit);
-  set_rgba(cr, rp->base.foreground_color, 1.0);
-  set_label_font(cr, tire_label_size);
+  set_rgba(cr, vfd_color(&rp->base, rp->base.foreground_color, VALID), 1.0);
+  theme_font(cr, &rp->base, tire_label_size, false);
   cairo_text_extents(cr, label, &ext);
   draw_ink_aligned_text(cr, -ext.width / 2,
       layout->y + (layout->label_height - ext.height) / 2 - ext.y_bearing,
@@ -154,16 +157,17 @@ static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
   char values[2][80];
   snprintf(values[0], sizeof values[0], "%.0f", sample->pressure);
   snprintf(values[1], sizeof values[1], "%.0f", sample->temperature);
-  set_rgba(cr, sample->color, 1.0);
-  set_digital_font(cr, DEFAULT_VALUE_FONT_SIZE - 30);
-  for (int i = 0; i < 2; i++)
+  set_rgba(cr, vfd_color(&rp->base, sample->color, sample->state), 1.0);
+  for (int i = 0; i < 2; i++) {
+    theme_font(cr, &rp->base, i == 0 ? layout->pressure_size : DEFAULT_VALUE_FONT_SIZE - 30, true);
     draw_ink_aligned_text(cr, layout->value_x, layout->baseline + i * layout->pitch, values[i], true);
-  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  }
+  theme_font(cr, &rp->base, DEFAULT_LABEL_FONT_SIZE - 15, false);
   for (int i = 0; i < 2; i++)
     draw_ink_aligned_text(cr, layout->unit_x, layout->baseline + i * layout->pitch, units[i], false);
   char battery[80];
   snprintf(battery, sizeof battery, "%.1f V", sample->battery_voltage);
-  set_label_font(cr, DEFAULT_LABEL_FONT_SIZE - 15);
+  theme_font(cr, &rp->base, DEFAULT_LABEL_FONT_SIZE - 15, false);
   const char *status = !sample->leak_available ? "No Data" : sample->leak == 0 ? "Normal" : sample->leak == 1 ? "LEAK" : "Unknown";
   cairo_text_extents_t separator_ext;
   cairo_text_extents(cr, "|", &separator_ext);
@@ -173,13 +177,49 @@ static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
   cairo_text_extents(cr, "255.0 V", &battery_ref);
   cairo_text_extents(cr, "Unknown", &status_ref);
   double left = -(battery_ref.width + status_ref.width + separator_ext.width + 2*gap)/2;
-  set_rgba(cr, sample->color, 1.0);
+  set_rgba(cr, vfd_color(&rp->base, sample->color, sample->state), 1.0);
   draw_ink_aligned_text(cr, left + battery_ref.width, layout->status_y, battery, true);
   left += battery_ref.width + gap;
   draw_ink_aligned_text(cr, left, layout->status_y, "|", false);
   left += separator_ext.width + gap;
-  set_rgba(cr, sample->leak_available && sample->leak == 1 ? 0xff0000 : rp->base.foreground_color, 1.0);
+  set_rgba(cr, sample->leak_available && sample->leak == 1 ? (rp->base.theme == DISPLAY_JAPANESE_VFD ? 0xff4828 : 0xff0000) : vfd_color(&rp->base, rp->base.foreground_color, VALID), 1.0);
   draw_ink_aligned_text(cr, left, layout->status_y, status, false);
+  cairo_restore(cr);
+}
+
+static void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) {
+  cairo_save(cr);
+  cairo_translate(cr,w/2,h/2);
+  double scale = MIN(w*0.20/(64*1.15),h*0.72/170);
+  cairo_scale(cr,scale*1.15,scale);
+  cairo_move_to(cr,-18,-83);
+  cairo_curve_to(cr,-29,-80,-32,-51,-26,-28);
+  cairo_curve_to(cr,-21,-5,-22,17,-27,40);
+  cairo_curve_to(cr,-30,62,-24,78,-17,81);
+  cairo_curve_to(cr,-7,85,7,85,17,81);
+  cairo_curve_to(cr,24,78,30,62,27,40);
+  cairo_curve_to(cr,22,17,21,-5,25,-28);
+  cairo_curve_to(cr,32,-51,29,-80,18,-83);
+  cairo_close_path(cr); set_rgba(cr,0x292929,1); cairo_fill_preserve(cr);
+  set_rgba(cr,0x99968b,1); cairo_stroke(cr);
+  cairo_move_to(cr,-20,-24); cairo_line_to(cr,20,-24);
+  cairo_line_to(cr,16,-5); cairo_line_to(cr,-16,-5); cairo_close_path(cr);
+  cairo_move_to(cr,-16,24); cairo_line_to(cr,16,24);
+  cairo_line_to(cr,21,57); cairo_line_to(cr,-21,57); cairo_close_path(cr);
+  set_rgba(cr,0x090909,1); cairo_fill_preserve(cr);
+  set_rgba(cr,0x777777,1); cairo_stroke(cr);
+  /* Tire outlines double as warning indicators; unavailable is distinct. */
+  cairo_set_line_width(cr,1.5);
+  for (int i=0;i<4;i++) {
+    const TPMSSample *sample = &rp->samples[i];
+    bool warn = sample->available && (sample->state == TIMEOUT ||
+        sample->color != rp->base.foreground_color ||
+        (sample->leak_available && sample->leak == 1));
+    cairo_rectangle(cr,i%2 ? 25 : -34,i<2 ? -58 : 38,9,24);
+    set_rgba(cr,warn ? 0xb62d20 : 0x101010,1); cairo_fill_preserve(cr);
+    set_rgba(cr,warn ? 0xff6746 : sample->available ? 0x777777 : 0x393939,1);
+    cairo_stroke(cr);
+  }
   cairo_restore(cr);
 }
 
@@ -197,8 +237,11 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   double scale = (width < height ? width : height) / 300.0;
   double w = width / scale, h = height / scale;
   cairo_scale(cr, scale, scale);
+  if (rp->base.theme == DISPLAY_ANALOG_1970S) analog_face(cr, w, h);
 
-  set_rgba(cr, rp->base.foreground_color, 1.0);
+  if (rp->base.theme == DISPLAY_ANALOG_1970S) draw_tpms_car(cr,w,h,rp);
+  else {
+  set_rgba(cr, rp->base.theme == DISPLAY_JAPANESE_VFD ? 0x245044 : rp->base.theme == DISPLAY_ANALOG_1970S ? 0x454545 : rp->base.foreground_color, 1.0);
   cairo_set_line_width(cr, 2.0);
   cairo_move_to(cr, w / 2, h * 0.12);
   cairo_line_to(cr, w / 2, h * 0.88);
@@ -206,8 +249,10 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   cairo_line_to(cr, w * 0.88, h / 2);
   cairo_stroke(cr);
 
+  }
   TPMSLayout layout;
-  if (measure_tpms_layout(cr, w / 2, h / 2, &layout)) {
+  bool analog = rp->base.theme == DISPLAY_ANALOG_1970S;
+  if (measure_tpms_layout(cr, analog ? w*0.39 : w/2, analog ? h/2-12 : h/2, &rp->base, &layout)) {
     for (int i = 0; i < 4; i++)
       draw_tpms_sub_panel(cr, rp, i, i < 2, i % 2 != 0, w, h, &layout);
   }

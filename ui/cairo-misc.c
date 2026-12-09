@@ -119,7 +119,7 @@ void draw_digital_value(cairo_t *cr, double x, double y, const char *text,
     set_rgba(cr, color, 1.0);
     draw_field_text(cr, y, text, &field);
     if (burn_in) {
-      set_rgba(cr, color, 0.14);
+      set_rgba(cr, color, border ? 0.14 : 0.08);
       cairo_move_to(cr, field.left, y);
       cairo_show_text(cr, field.ghost);
     }
@@ -206,18 +206,78 @@ bool cairo_scale_to_fit(cairo_t *cr, double width, double height,
   return true;
 }
 
+unsigned int vfd_color(const Panel *p, unsigned int color, register_state state) {
+  if (p->theme == DISPLAY_ANALOG_1970S)
+    return state != TIMEOUT && color == (unsigned int)p->foreground_color ? 0xe5dfc9 : color;
+  if (p->theme != DISPLAY_JAPANESE_VFD) return color;
+  if (state == TIMEOUT) return color; /* retain configured timeout behavior */
+  return color == (unsigned int)p->foreground_color ? 0x74f5c2 :
+      color == 0xff0000 ? 0xff4828 : color;
+}
+
+void draw_vfd_segment(cairo_t *cr, double x, double y, double w, double h,
+                      unsigned int color, bool active, double glow) {
+  if (w <= 0 || h <= 0) return;
+  if (active && glow > 0) {
+    for (int i = 2; i >= 1; --i) {
+      set_rgba(cr, color, glow * (i == 2 ? 0.25 : 0.5));
+      cairo_rectangle(cr, x-i, y-i, w+2*i, h+2*i);
+      cairo_fill(cr);
+    }
+  }
+  set_rgba(cr, active ? color : 0x245044, active ? 1.0 : 0.78);
+  cairo_rectangle(cr, x, y, w, h);
+  cairo_fill(cr);
+}
+
+/* Choose a 1/2/5 decade interval, targeting about five labels. */
+int vfd_ticks(double min, double max, double ticks[8]) {
+  double raw = (max-min)/5.0;
+  if (!isfinite(raw) || raw <= 0) return 0;
+  double decade = pow(10, floor(log10(raw)));
+  if (!isfinite(decade) || decade <= 0) return 0;
+  double ratio = raw/decade;
+  double step = decade * (ratio <= 1 ? 1 : ratio <= 2 ? 2 : ratio <= 5 ? 5 : 10);
+  if (!isfinite(step) || step <= 0) return 0;
+  double first = ceil(min/step);
+  int n = 0;
+  for (int i = 0; i < 8; ++i) {
+    double v = (first+i)*step;
+    if (!isfinite(v) || v > max) break;
+    if (v >= min && (!n || v > ticks[n-1])) ticks[n++] = v == 0 ? 0 : v;
+  }
+  return n;
+}
+
+void draw_vfd_units(cairo_t *cr, double x, double y, unit_type units, unsigned int color) {
+  cairo_save(cr);
+  set_label_font(cr, 17);
+  set_rgba(cr, color, 0.75);
+  draw_text(cr, x, y, str_from_unit_enum(units), TEXT_LEFT);
+  cairo_restore(cr);
+}
+
+static bool is_vfd_gauge(const Panel *p) {
+  return p->theme == DISPLAY_JAPANESE_VFD &&
+      (p->type == RADIAL_PRESSURE_PANEL || p->type == RADIAL_TEMPERATURE_PANEL ||
+       p->type == LINEAR_PRESSURE_PANEL || p->type == LINEAR_TEMPERATURE_PANEL ||
+       p->type == VERTICAL_LINEAR_PRESSURE_PANEL || p->type == VERTICAL_LINEAR_TEMPERATURE_PANEL ||
+       p->type == GPS_PANEL || p->type == TPMS_PANEL);
+}
+
 void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
   (void)width;
   (void)height;
-  set_rgba(cr, p->background_color, 1.0);
+  bool vfd = is_vfd_gauge(p);
+  set_rgba(cr, vfd ? 0x071310 : p->theme == DISPLAY_ANALOG_1970S ? 0x090909 : p->background_color, 1.0);
   cairo_paint(cr);
 }
 
 void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
-  if (!p->border || width <= 10 || height <= 10)
+  if (p->theme == DISPLAY_ANALOG_1970S || !p->border || width <= 10 || height <= 10)
     return;
   cairo_set_line_width(cr, 1.0);
-  set_rgba(cr, p->foreground_color, 1.0);
+  set_rgba(cr, is_vfd_gauge(p) ? 0x245044 : p->foreground_color, 1.0);
   rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
   cairo_stroke(cr);
 }
@@ -248,4 +308,17 @@ void draw_ink_aligned_text(cairo_t *cr, double x, double y,
   cairo_text_extents(cr, text, &ext);
   cairo_move_to(cr, x - ext.x_bearing - (right_align ? ext.width : 0), y);
   cairo_show_text(cr, text);
+}
+
+void theme_font(cairo_t *cr, const Panel *p, double size, bool numeric) {
+  if (p->theme == DISPLAY_ANALOG_1970S) {
+    cairo_select_font_face(cr, numeric ? "Monospace" : "Sans", CAIRO_FONT_SLANT_NORMAL,
+                           numeric ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, size);
+  } else if (numeric) set_digital_font(cr, size);
+  else set_label_font(cr, size);
+}
+void analog_face(cairo_t *cr, double w, double h) {
+  set_rgba(cr, 0x454545, 1); rounded_rectangle(cr, 5, 5, h-10, w-10, 8); cairo_fill(cr);
+  set_rgba(cr, 0x141414, 1); rounded_rectangle(cr, 8, 8, h-16, w-16, 6); cairo_fill(cr);
 }

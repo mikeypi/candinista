@@ -12,6 +12,8 @@ typedef struct {
 #define DEFAULT_LOG_INTERVAL_MS 100u
 
 typedef struct {
+  DisplayTheme theme;
+  double glow;
   Sensor *sensors;
   int sensor_count;
 

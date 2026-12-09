@@ -88,6 +88,8 @@ typedef struct {
 } LoggingYaml;
 
 typedef struct {
+  char *theme;
+  char *glow;
   LoggingYaml logging;
   PanelYaml *panels;
   unsigned int panels_count;
@@ -172,6 +174,8 @@ static const cyaml_schema_field_t logging_fields[] = {
   CYAML_FIELD_END
 };
 static const cyaml_schema_field_t root_fields[] = {
+  CYAML_FIELD_STRING_PTR("glow", OPT, RootYaml, glow, 1, 32),
+  CYAML_FIELD_STRING_PTR("theme", OPT, RootYaml, theme, 1, 32),
   CYAML_FIELD_MAPPING("logging", CYAML_FLAG_OPTIONAL, RootYaml, logging, logging_fields),
   CYAML_FIELD_SEQUENCE("sensors", CYAML_FLAG_POINTER, RootYaml, sensors, &sensor_value, 0, INT_MAX),
   CYAML_FIELD_SEQUENCE("panels", OPT, RootYaml, panels, &panel_value, 0, INT_MAX),
@@ -550,6 +554,20 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   Sensor *validated = NULL;
   PanelValidated *pv = NULL;
   gint64 *times = NULL;
+  if (!root->theme || !strcmp(root->theme, "classic"))
+    cfg->theme = DISPLAY_CLASSIC;
+  else if (!strcmp(root->theme, "japanese_vfd"))
+    cfg->theme = DISPLAY_JAPANESE_VFD;
+  else if (!strcmp(root->theme, "analog_1970s"))
+    cfg->theme = DISPLAY_ANALOG_1970S;
+  else {
+    fprintf(stderr, "%s: unknown display theme: %s\n", path, root->theme);
+    goto cleanup;
+  }
+  if (!read_double(root->glow, 0.15, &cfg->glow) || cfg->glow < 0 || cfg->glow > 1) {
+    fprintf(stderr, "%s: glow must be between 0 and 1\n", path);
+    goto cleanup;
+  }
   cfg -> logging_default_interval_ms = DEFAULT_LOG_INTERVAL_MS;
   {
     const LoggingYaml *log = &root -> logging;
@@ -655,6 +673,8 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   for (unsigned int i = 0; i < np; ++i) {
     cfg -> panel_count++;
     if (construct_panel(&root -> panels[i], &pv[i], &cfg -> panels[i])) goto oom;
+    cfg->panels[i]->theme = cfg->theme;
+    cfg->panels[i]->glow = cfg->glow;
     if (!panel_finalize(cfg -> panels[i])) goto oom;
   }
   *timeouts = times;
@@ -792,6 +812,11 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
   if (!fp || !cfg || cfg -> sensor_count < 0 || cfg -> panel_count < 0)
     return false;
   RootYaml root = {0};
+  root.theme = cfg->theme == DISPLAY_JAPANESE_VFD ? "japanese_vfd" :
+      cfg->theme == DISPLAY_ANALOG_1970S ? "analog_1970s" : "classic";
+  char glow[32];
+  g_ascii_dtostr(glow, sizeof glow, cfg->glow);
+  root.glow = glow;
   char default_interval[32];
   char (*logging_ids)[32] = NULL;
   g_snprintf(default_interval, sizeof default_interval, "%u", cfg -> logging_default_interval_ms);

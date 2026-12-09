@@ -83,6 +83,49 @@ static bool gps_update(Panel *p) {
   return changed;
 }
 
+/* DSEG gives hyphens a digit-sized advance. Tighten the ink gaps
+ * on either side of a hyphen, without changing other glyph spacing.
+ * Use the same layout for measurement and right-aligned drawing. */
+static double gps_digital_text(cairo_t *cr, const Panel *panel, const char *text,
+                               double right, double y, bool draw) {
+  if (panel->theme == DISPLAY_ANALOG_1970S || !strchr(text, '-')) {
+    cairo_text_extents_t ext;
+    cairo_text_extents(cr, text, &ext);
+    if (draw) draw_ink_aligned_text(cr, right, y, text, true);
+    return ext.width;
+  }
+  double origins[strlen(text)];
+  double pen = 0.0, left = 0.0, end = 0.0, previous_end = 0.0;
+  cairo_matrix_t matrix;
+  cairo_get_font_matrix(cr, &matrix);
+  const double hyphen_gap = matrix.xx * 0.055;
+  size_t n = strlen(text);
+  for (size_t i = 0; i < n; i++) {
+    char glyph[] = {text[i], '\0'};
+    cairo_text_extents_t ext;
+    cairo_text_extents(cr, glyph, &ext);
+    if (i && (text[i] == '-' || text[i - 1] == '-') &&
+        text[i] != ' ' && text[i - 1] != ' ')
+      pen = previous_end + hyphen_gap - ext.x_bearing;
+    origins[i] = pen;
+    if (ext.width > 0.0) {
+      double ink_left = pen + ext.x_bearing;
+      previous_end = ink_left + ext.width;
+      if (i == 0 || ink_left < left) left = ink_left;
+      if (previous_end > end) end = previous_end;
+    }
+    pen += ext.x_advance;
+  }
+  if (draw) {
+    for (size_t i = 0; i < n; i++) {
+      char glyph[] = {text[i], '\0'};
+      cairo_move_to(cr, right - end + origins[i], y);
+      cairo_show_text(cr, glyph);
+    }
+  }
+  return end - left;
+}
+
 void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
                     gpointer user_data) {
   (void)area;
@@ -99,6 +142,7 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
     return;
   }
 
+  if (rp->base.theme == DISPLAY_ANALOG_1970S) analog_face(cr, width, height);
   static const unsigned int indices[] = {0, 1, 2, 6, 7, 3, 8, 9, 10, 4, 5};
   static const char *const labels[] = {"lat", "long", "speed", "h-motion",
       "v-motion", "alt", "x-accel", "y-accel", "z-accel", "sat count", "Status"};
@@ -133,12 +177,12 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
                indices[i] == ECUMASTERS_SAT_COUNT_REGISTER ? "%.0f" : "%.1f",
                indices[i] == ECUMASTERS_SAT_COUNT_REGISTER ?
                    (double)(int)sample->value : sample->value);
-      set_digital_font(cr, value_size);
-      cairo_text_extents(cr, values[i], &ext);
-      if (ext.width > value_width)
-        value_size *= value_width / ext.width;
+      theme_font(cr, &rp->base, value_size, true);
+      double ink_width = gps_digital_text(cr, &rp->base, values[i], 0, 0, false);
+      if (ink_width > value_width)
+        value_size *= value_width / ink_width;
     }
-    set_label_font(cr, label_size);
+    theme_font(cr, &rp->base, label_size, false);
     cairo_text_extents(cr, labels[i], &ext);
     if (ext.width > label_width)
       label_size *= label_width / ext.width;
@@ -147,35 +191,37 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   for (unsigned int i = 0; i < 11; i++) {
     const int column = columns == 2 && i >= 6 ? 1 : 0;
     const int row = column ? i - 6 : i;
-    const double x = column * column_width;
+    const double x = column * (column_width - margin);
     const double y = top_margin + (row + 0.72) * row_height;
     if (values[i][0]) {
       if (indices[i] == ECUMASTERS_GPS_STATUS_REGISTER) {
-        set_label_font(cr, label_size);
+        theme_font(cr, &rp->base, label_size, false);
         cairo_text_extents(cr, values[i], &ext);
-        if (ext.width > value_width) set_label_font(cr, label_size * value_width / ext.width);
-        set_rgba(cr, rp->base.foreground_color, 1.0);
+        if (ext.width > value_width) theme_font(cr, &rp->base, label_size * value_width / ext.width, false);
+        set_rgba(cr, vfd_color(&rp->base, rp->base.foreground_color, VALID), 1.0);
       } else {
-        set_digital_font(cr, value_size);
-        set_rgba(cr, rp->samples[indices[i]].color, 1.0);
+        theme_font(cr, &rp->base, value_size, true);
+        set_rgba(cr, vfd_color(&rp->base, rp->samples[indices[i]].color, rp->samples[indices[i]].state), 1.0);
       }
-      draw_ink_aligned_text(cr, x + value_right, y, values[i], true);
+      if (indices[i] == ECUMASTERS_GPS_STATUS_REGISTER)
+        draw_ink_aligned_text(cr, x + value_right, y, values[i], true);
+      else
+        gps_digital_text(cr, &rp->base, values[i], x + value_right, y, true);
     }
-    set_label_font(cr, label_size);
-    set_rgba(cr, rp->base.foreground_color, 1.0);
+    theme_font(cr, &rp->base, label_size, false);
+    set_rgba(cr, vfd_color(&rp->base, rp->base.foreground_color, VALID), 1.0);
     draw_ink_aligned_text(cr, x + label_left, y, labels[i], false);
   }
 
   if (rp->time_available) {
     double time_size = row_height * 0.72;
-    set_digital_font(cr, time_size);
-    cairo_text_extents(cr, rp->local_time, &ext);
-    if (ext.width > width * 0.9)
-      set_digital_font(cr, time_size * width * 0.9 / ext.width);
-    set_rgba(cr, rp->time_color, 1.0);
-    draw_ink_aligned_text(cr, width * 0.95,
-                          top_margin + (rows + 0.72) * row_height,
-                          rp->local_time, true);
+    theme_font(cr, &rp->base, time_size, true);
+    double ink_width = gps_digital_text(cr, &rp->base, rp->local_time, 0, 0, false);
+    if (ink_width > width * 0.9)
+      theme_font(cr, &rp->base, time_size * width * 0.9 / ink_width, true);
+    set_rgba(cr, vfd_color(&rp->base, rp->time_color, rp->groups[4].state), 1.0);
+    gps_digital_text(cr, &rp->base, rp->local_time, width * 0.95,
+                     top_margin + (rows + 0.72) * row_height, true);
   }
 
   cairo_stroke(cr);

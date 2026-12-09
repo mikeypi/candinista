@@ -37,6 +37,8 @@ typedef enum panel_type {
 
 char *string_from_panel_type_enum(const panel_type t);
 
+typedef enum { DISPLAY_CLASSIC, DISPLAY_JAPANESE_VFD, DISPLAY_ANALOG_1970S } DisplayTheme;
+
 typedef struct Panel Panel;
 
 /* Only used to create panels */
@@ -70,6 +72,8 @@ typedef struct Panel {
   int layer_index;
   int row_span, column_span;
   bool border;
+  DisplayTheme theme;
+  double glow;
 
   double low_warn;
   double high_warn;

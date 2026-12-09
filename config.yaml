@@ -1,3 +1,5 @@
+theme: analog_1970s
+
 logging:
   default_interval_ms: 100
   frames:
