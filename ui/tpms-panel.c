@@ -1,3 +1,4 @@
+#include "theme-style.h"
 #include <assert.h>
 #include <gtk/gtk.h>
 #include <stddef.h>
@@ -182,7 +183,7 @@ static void draw_tpms_sub_panel(cairo_t *cr, TPMSPanel *rp,
   left += battery_ref.width + gap;
   draw_ink_aligned_text(cr, left, layout->status_y, "|", false);
   left += separator_ext.width + gap;
-  set_rgba(cr, sample->leak_available && sample->leak == 1 ? (rp->base.theme == DISPLAY_JAPANESE_VFD ? 0xff4828 : 0xff0000) : vfd_color(&rp->base, rp->base.foreground_color, VALID), 1.0);
+  set_rgba(cr, sample->leak_available && sample->leak == 1 ? (rp->base.theme == DISPLAY_JAPANESE_VFD ? VFD_WARNING : 0xff0000) : vfd_color(&rp->base, rp->base.foreground_color, VALID), 1.0);
   draw_ink_aligned_text(cr, left, layout->status_y, status, false);
   cairo_restore(cr);
 }
@@ -200,14 +201,14 @@ static void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) 
   cairo_curve_to(cr,24,78,30,62,27,40);
   cairo_curve_to(cr,22,17,21,-5,25,-28);
   cairo_curve_to(cr,32,-51,29,-80,18,-83);
-  cairo_close_path(cr); set_rgba(cr,0x292929,1); cairo_fill_preserve(cr);
-  set_rgba(cr,0x99968b,1); cairo_stroke(cr);
+  cairo_close_path(cr); set_rgba(cr,ANALOG_CAR_BODY,1); cairo_fill_preserve(cr);
+  set_rgba(cr,ANALOG_CAR_OUTLINE,1); cairo_stroke(cr);
   cairo_move_to(cr,-20,-24); cairo_line_to(cr,20,-24);
   cairo_line_to(cr,16,-5); cairo_line_to(cr,-16,-5); cairo_close_path(cr);
   cairo_move_to(cr,-16,24); cairo_line_to(cr,16,24);
   cairo_line_to(cr,21,57); cairo_line_to(cr,-21,57); cairo_close_path(cr);
-  set_rgba(cr,0x090909,1); cairo_fill_preserve(cr);
-  set_rgba(cr,0x777777,1); cairo_stroke(cr);
+  set_rgba(cr,ANALOG_BACKGROUND,1); cairo_fill_preserve(cr);
+  set_rgba(cr,ANALOG_DETAIL_OUTLINE,1); cairo_stroke(cr);
   /* Tire outlines double as warning indicators; unavailable is distinct. */
   cairo_set_line_width(cr,1.5);
   for (int i=0;i<4;i++) {
@@ -216,8 +217,8 @@ static void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) 
         sample->color != rp->base.foreground_color ||
         (sample->leak_available && sample->leak == 1));
     cairo_rectangle(cr,i%2 ? 25 : -34,i<2 ? -58 : 38,9,24);
-    set_rgba(cr,warn ? 0xb62d20 : 0x101010,1); cairo_fill_preserve(cr);
-    set_rgba(cr,warn ? 0xff6746 : sample->available ? 0x777777 : 0x393939,1);
+    set_rgba(cr,warn ? ANALOG_TIRE_WARNING_FILL : ANALOG_TIRE_FILL,1); cairo_fill_preserve(cr);
+    set_rgba(cr,warn ? ANALOG_TIRE_WARNING_OUTLINE : sample->available ? ANALOG_DETAIL_OUTLINE : ANALOG_TIRE_STALE_OUTLINE,1);
     cairo_stroke(cr);
   }
   cairo_restore(cr);
@@ -241,7 +242,7 @@ void draw_tpms_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
 
   if (rp->base.theme == DISPLAY_ANALOG_1970S) draw_tpms_car(cr,w,h,rp);
   else {
-  set_rgba(cr, rp->base.theme == DISPLAY_JAPANESE_VFD ? 0x245044 : rp->base.theme == DISPLAY_ANALOG_1970S ? 0x454545 : rp->base.foreground_color, 1.0);
+  set_rgba(cr, rp->base.theme == DISPLAY_JAPANESE_VFD ? VFD_INACTIVE : rp->base.theme == DISPLAY_ANALOG_1970S ? ANALOG_BEZEL : rp->base.foreground_color, 1.0);
   cairo_set_line_width(cr, 2.0);
   cairo_move_to(cr, w / 2, h * 0.12);
   cairo_line_to(cr, w / 2, h * 0.88);

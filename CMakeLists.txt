@@ -24,9 +24,16 @@ add_library(candinsta_shared STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/cairo-misc.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/info-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-panel.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-classic.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-vfd.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-analog.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-segmented.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/gps-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/text-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-panel.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-classic.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-vfd.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-analog.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-panel.c
 
     # Core data model & utilities

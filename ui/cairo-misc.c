@@ -1,3 +1,4 @@
+#include "theme-style.h"
 #include "cairo-misc.h"
 #include <gtk/gtk.h>
 #include <math.h>
@@ -25,7 +26,7 @@ void draw_text(cairo_t *cr, double x, double y, const char *text,
 }
 
 void set_label_font(cairo_t *cr, double size) {
-  cairo_select_font_face(cr, "Orbitron", CAIRO_FONT_SLANT_NORMAL,
+  cairo_select_font_face(cr, THEME_DIGITAL_LABEL_FONT, CAIRO_FONT_SLANT_NORMAL,
                          CAIRO_FONT_WEIGHT_NORMAL);
   cairo_set_font_size(cr, size);
 }
@@ -62,7 +63,7 @@ void draw_scale_value(cairo_t *cr, double x, double y, double value,
 }
 
 void set_digital_font(cairo_t *cr, double size) {
-  cairo_select_font_face(cr, "DSEG7Classic", CAIRO_FONT_SLANT_ITALIC,
+  cairo_select_font_face(cr, THEME_DIGITAL_VALUE_FONT, CAIRO_FONT_SLANT_ITALIC,
                          CAIRO_FONT_WEIGHT_NORMAL);
   cairo_set_font_size(cr, size);
 }
@@ -208,11 +209,11 @@ bool cairo_scale_to_fit(cairo_t *cr, double width, double height,
 
 unsigned int vfd_color(const Panel *p, unsigned int color, register_state state) {
   if (p->theme == DISPLAY_ANALOG_1970S)
-    return state != TIMEOUT && color == (unsigned int)p->foreground_color ? 0xe5dfc9 : color;
+    return state != TIMEOUT && color == (unsigned int)p->foreground_color ? ANALOG_FOREGROUND : color;
   if (p->theme != DISPLAY_JAPANESE_VFD) return color;
   if (state == TIMEOUT) return color; /* retain configured timeout behavior */
-  return color == (unsigned int)p->foreground_color ? 0x74f5c2 :
-      color == 0xff0000 ? 0xff4828 : color;
+  return color == (unsigned int)p->foreground_color ? VFD_FOREGROUND :
+      color == 0xff0000 ? VFD_WARNING : color;
 }
 
 void draw_vfd_segment(cairo_t *cr, double x, double y, double w, double h,
@@ -225,7 +226,7 @@ void draw_vfd_segment(cairo_t *cr, double x, double y, double w, double h,
       cairo_fill(cr);
     }
   }
-  set_rgba(cr, active ? color : 0x245044, active ? 1.0 : 0.78);
+  set_rgba(cr, active ? color : VFD_INACTIVE, active ? 1.0 : VFD_INACTIVE_ALPHA);
   cairo_rectangle(cr, x, y, w, h);
   cairo_fill(cr);
 }
@@ -252,7 +253,7 @@ int vfd_ticks(double min, double max, double ticks[8]) {
 void draw_vfd_units(cairo_t *cr, double x, double y, unit_type units, unsigned int color) {
   cairo_save(cr);
   set_label_font(cr, 17);
-  set_rgba(cr, color, 0.75);
+  set_rgba(cr, color, VFD_SECONDARY_ALPHA);
   draw_text(cr, x, y, str_from_unit_enum(units), TEXT_LEFT);
   cairo_restore(cr);
 }
@@ -269,7 +270,7 @@ void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
   (void)width;
   (void)height;
   bool vfd = is_vfd_gauge(p);
-  set_rgba(cr, vfd ? 0x071310 : p->theme == DISPLAY_ANALOG_1970S ? 0x090909 : p->background_color, 1.0);
+  set_rgba(cr, vfd ? VFD_BACKGROUND : p->theme == DISPLAY_ANALOG_1970S ? ANALOG_BACKGROUND : p->background_color, 1.0);
   cairo_paint(cr);
 }
 
@@ -277,7 +278,7 @@ void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
   if (p->theme == DISPLAY_ANALOG_1970S || !p->border || width <= 10 || height <= 10)
     return;
   cairo_set_line_width(cr, 1.0);
-  set_rgba(cr, is_vfd_gauge(p) ? 0x245044 : p->foreground_color, 1.0);
+  set_rgba(cr, is_vfd_gauge(p) ? VFD_INACTIVE : p->foreground_color, 1.0);
   rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
   cairo_stroke(cr);
 }
@@ -312,13 +313,13 @@ void draw_ink_aligned_text(cairo_t *cr, double x, double y,
 
 void theme_font(cairo_t *cr, const Panel *p, double size, bool numeric) {
   if (p->theme == DISPLAY_ANALOG_1970S) {
-    cairo_select_font_face(cr, numeric ? "Monospace" : "Sans", CAIRO_FONT_SLANT_NORMAL,
+    cairo_select_font_face(cr, numeric ? THEME_ANALOG_VALUE_FONT : THEME_ANALOG_LABEL_FONT, CAIRO_FONT_SLANT_NORMAL,
                            numeric ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(cr, size);
   } else if (numeric) set_digital_font(cr, size);
   else set_label_font(cr, size);
 }
 void analog_face(cairo_t *cr, double w, double h) {
-  set_rgba(cr, 0x454545, 1); rounded_rectangle(cr, 5, 5, h-10, w-10, 8); cairo_fill(cr);
-  set_rgba(cr, 0x141414, 1); rounded_rectangle(cr, 8, 8, h-16, w-16, 6); cairo_fill(cr);
+  set_rgba(cr, ANALOG_BEZEL, 1); rounded_rectangle(cr, 5, 5, h-10, w-10, 8); cairo_fill(cr);
+  set_rgba(cr, ANALOG_FACE, 1); rounded_rectangle(cr, 8, 8, h-16, w-16, 6); cairo_fill(cr);
 }

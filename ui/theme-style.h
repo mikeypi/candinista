@@ -1,0 +1,43 @@
+#ifndef THEME_STYLE_H
+#define THEME_STYLE_H
+
+/* Shared visual constants. Keep distinct instrument-specific shades where
+ * the existing renderers deliberately use different colors. */
+#define ANALOG_FOREGROUND 0xe5dfc9u
+#define VFD_FOREGROUND 0x74f5c2u
+#define VFD_WARNING 0xff4828u
+#define VFD_INACTIVE 0x245044u
+#define VFD_BACKGROUND 0x071310u
+#define ANALOG_BACKGROUND 0x090909u
+#define ANALOG_BEZEL 0x454545u
+#define ANALOG_FACE 0x141414u
+#define ANALOG_WARNING_ZONE 0xd34a32u
+#define ANALOG_DETAIL_OUTLINE 0x777777u
+#define ANALOG_RADIAL_MARKINGS 0xe2ddc8u
+#define ANALOG_RADIAL_NEEDLE 0xf28a36u
+#define ANALOG_RADIAL_BEZEL_INNER 0x262626u
+#define ANALOG_RADIAL_BEZEL_HIGHLIGHT 0x858585u
+#define ANALOG_RADIAL_FACE 0x111211u
+#define ANALOG_HUB_RIM 0x555555u
+#define ANALOG_HUB_FACE 0x303030u
+#define ANALOG_RADIAL_READOUT_RIM 0x424242u
+#define ANALOG_RADIAL_READOUT 0x050505u
+#define ANALOG_LINEAR_RECESS 0x080808u
+#define ANALOG_LINEAR_POINTER 0xff9238u
+#define ANALOG_CAR_BODY 0x292929u
+#define ANALOG_CAR_OUTLINE 0x99968bu
+#define ANALOG_TIRE_WARNING_FILL 0xb62d20u
+#define ANALOG_TIRE_FILL 0x101010u
+#define ANALOG_TIRE_WARNING_OUTLINE 0xff6746u
+#define ANALOG_TIRE_STALE_OUTLINE 0x393939u
+
+/* Font families; individual renderers retain their existing weights/slants. */
+#define THEME_DIGITAL_LABEL_FONT "Orbitron"
+#define THEME_DIGITAL_VALUE_FONT "DSEG7Classic"
+#define THEME_ANALOG_LABEL_FONT "Sans"
+#define THEME_ANALOG_VALUE_FONT "Monospace"
+
+#define VFD_INACTIVE_ALPHA 0.78
+#define VFD_SECONDARY_ALPHA 0.75
+
+#endif
