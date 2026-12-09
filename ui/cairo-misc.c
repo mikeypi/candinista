@@ -1,4 +1,5 @@
 #include "theme-style.h"
+#include "theme.h"
 #include "cairo-misc.h"
 #include <gtk/gtk.h>
 #include <math.h>
@@ -208,12 +209,13 @@ bool cairo_scale_to_fit(cairo_t *cr, double width, double height,
 }
 
 unsigned int vfd_color(const Panel *p, unsigned int color, register_state state) {
-  if (p->theme == DISPLAY_ANALOG_1970S)
-    return state != TIMEOUT && color == (unsigned int)p->foreground_color ? ANALOG_FOREGROUND : color;
-  if (p->theme != DISPLAY_JAPANESE_VFD) return color;
-  if (state == TIMEOUT) return color; /* retain configured timeout behavior */
-  return color == (unsigned int)p->foreground_color ? VFD_FOREGROUND :
-      color == 0xff0000 ? VFD_WARNING : color;
+  const ThemeStyle *style = &theme_get(p->theme)->style;
+  if (state == TIMEOUT) return color;
+  if (style->override_foreground && color == (unsigned int)p->foreground_color)
+    return style->foreground;
+  if (style->override_warning && color == 0xff0000)
+    return style->warning;
+  return color;
 }
 
 void draw_vfd_segment(cairo_t *cr, double x, double y, double w, double h,
@@ -258,9 +260,8 @@ void draw_vfd_units(cairo_t *cr, double x, double y, unit_type units, unsigned i
   cairo_restore(cr);
 }
 
-static bool is_vfd_gauge(const Panel *p) {
-  return p->theme == DISPLAY_JAPANESE_VFD &&
-      (p->type == RADIAL_PRESSURE_PANEL || p->type == RADIAL_TEMPERATURE_PANEL ||
+static bool is_styled_gauge(const Panel *p) {
+  return (p->type == RADIAL_PRESSURE_PANEL || p->type == RADIAL_TEMPERATURE_PANEL ||
        p->type == LINEAR_PRESSURE_PANEL || p->type == LINEAR_TEMPERATURE_PANEL ||
        p->type == VERTICAL_LINEAR_PRESSURE_PANEL || p->type == VERTICAL_LINEAR_TEMPERATURE_PANEL ||
        p->type == GPS_PANEL || p->type == TPMS_PANEL);
@@ -269,16 +270,21 @@ static bool is_vfd_gauge(const Panel *p) {
 void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
   (void)width;
   (void)height;
-  bool vfd = is_vfd_gauge(p);
-  set_rgba(cr, vfd ? VFD_BACKGROUND : p->theme == DISPLAY_ANALOG_1970S ? ANALOG_BACKGROUND : p->background_color, 1.0);
+  const ThemeStyle *style = &theme_get(p->theme)->style;
+  bool use_style = style->override_background &&
+      (!style->gauge_only_background || is_styled_gauge(p));
+  set_rgba(cr, use_style ? style->background : p->background_color, 1.0);
   cairo_paint(cr);
 }
 
 void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
-  if (p->theme == DISPLAY_ANALOG_1970S || !p->border || width <= 10 || height <= 10)
+  const ThemeStyle *style = &theme_get(p->theme)->style;
+  if (style->suppress_border || !p->border || width <= 10 || height <= 10)
     return;
   cairo_set_line_width(cr, 1.0);
-  set_rgba(cr, is_vfd_gauge(p) ? VFD_INACTIVE : p->foreground_color, 1.0);
+  bool use_style = style->override_border &&
+      (!style->gauge_only_background || is_styled_gauge(p));
+  set_rgba(cr, use_style ? style->border : p->foreground_color, 1.0);
   rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
   cairo_stroke(cr);
 }
@@ -312,12 +318,11 @@ void draw_ink_aligned_text(cairo_t *cr, double x, double y,
 }
 
 void theme_font(cairo_t *cr, const Panel *p, double size, bool numeric) {
-  if (p->theme == DISPLAY_ANALOG_1970S) {
-    cairo_select_font_face(cr, numeric ? THEME_ANALOG_VALUE_FONT : THEME_ANALOG_LABEL_FONT, CAIRO_FONT_SLANT_NORMAL,
-                           numeric ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
-    cairo_set_font_size(cr, size);
-  } else if (numeric) set_digital_font(cr, size);
-  else set_label_font(cr, size);
+  const ThemeStyle *style = &theme_get(p->theme)->style;
+  cairo_select_font_face(cr, numeric ? style->value_font : style->label_font,
+                         numeric ? style->value_slant : CAIRO_FONT_SLANT_NORMAL,
+                         numeric ? style->value_weight : CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(cr, size);
 }
 void analog_face(cairo_t *cr, double w, double h) {
   set_rgba(cr, ANALOG_BEZEL, 1); rounded_rectangle(cr, 5, 5, h-10, w-10, 8); cairo_fill(cr);

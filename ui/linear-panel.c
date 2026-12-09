@@ -1,4 +1,5 @@
 #include "linear-render.h"
+#include "theme.h"
 #include <assert.h>
 #include <gtk/gtk.h>
 #include <math.h>
@@ -29,17 +30,7 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
     cairo_restore(cr);
     return;
   }
-  switch (rp->base.theme) {
-  case DISPLAY_ANALOG_1970S:
-    draw_analog_linear(cr, rp, width, height);
-    break;
-  case DISPLAY_JAPANESE_VFD:
-    draw_vfd_linear(cr, rp, width, height);
-    break;
-  default:
-    draw_classic_linear(cr, rp, width, height);
-    break;
-  }
+  theme_get(rp->base.theme)->draw_linear(cr, rp, width, height);
   cairo_restore(cr);
 }
 

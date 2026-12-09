@@ -1,4 +1,5 @@
 #include "radial-render.h"
+#include "theme.h"
 #include <assert.h>
 #include <gtk/gtk.h>
 #include <math.h>
@@ -31,17 +32,7 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
                            rp->sample.available))
     return;
 
-  switch (rp->base.theme) {
-  case DISPLAY_ANALOG_1970S:
-    draw_analog_radial(cr, rp);
-    break;
-  case DISPLAY_JAPANESE_VFD:
-    draw_vfd_radial(cr, rp);
-    break;
-  default:
-    draw_classic_radial(cr, rp);
-    break;
-  }
+  theme_get(rp->base.theme)->draw_radial(cr, rp);
   cairo_restore(cr);
 }
 

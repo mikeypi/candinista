@@ -1,6 +1,6 @@
 #theme: classic
-theme: japanese_vfd
-#theme: analog_1970s
+#theme: japanese_vfd
+theme: analog_1970s
 
 logging:
   default_interval_ms: 100

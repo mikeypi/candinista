@@ -21,6 +21,7 @@ add_library(candinsta_shared STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/config/cyaml-config.c
 
     # UI / Cairo panel renderers
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/theme.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/cairo-misc.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/info-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-panel.c
@@ -29,12 +30,20 @@ add_library(candinsta_shared STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-analog.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/linear-segmented.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/gps-panel.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/gps-render.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/gps-classic.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/gps-vfd.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/gps-analog.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/text-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-panel.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-classic.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-vfd.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/radial-analog.c
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-panel.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-render.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-classic.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-vfd.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-analog.c
 
     # Core data model & utilities
     ${CMAKE_CURRENT_SOURCE_DIR}/core/registers.c
