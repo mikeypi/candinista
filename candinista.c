@@ -262,6 +262,71 @@ static gboolean tick_callback(GtkWidget *widget, GdkFrameClock *frame_clock,
 }
 
 
+/* Theme changes are confined to the GTK main thread. */
+static gboolean
+on_theme_key_pressed (GtkEventControllerKey* controller,
+                      guint keyval,
+                      guint keycode,
+                      GdkModifierType state,
+                      gpointer user_data)
+{
+    (void) controller;
+    (void) keycode;
+
+    GtkWidget* grid = GTK_WIDGET (user_data);
+    DisplayTheme theme;
+
+    if (state & (GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK | GDK_SHIFT_MASK))
+        return FALSE;
+
+    switch (keyval) {
+    case GDK_KEY_F1:
+        theme = DISPLAY_CLASSIC;
+        break;
+    case GDK_KEY_F2:
+        theme = DISPLAY_JAPANESE_VFD;
+        break;
+    case GDK_KEY_F3:
+        theme = DISPLAY_ANALOG_1970S;
+        break;
+    case GDK_KEY_F4:
+        switch (cfg -> theme) {
+        case DISPLAY_CLASSIC:
+            theme = DISPLAY_JAPANESE_VFD;
+            break;
+        case DISPLAY_JAPANESE_VFD:
+            theme = DISPLAY_ANALOG_1970S;
+            break;
+        default:
+            theme = DISPLAY_CLASSIC;
+            break;
+        }
+        break;
+    default:
+        return FALSE;
+    }
+
+    if (theme == cfg -> theme)
+        return TRUE;
+
+    cfg -> theme = theme;
+
+    /* Include hidden layers so panel rotation retains the selected theme. */
+    for (int i = 0; i < cfg -> panel_count; i++)
+        cfg -> panels[i] -> theme = theme;
+
+    /* Redraw even if no sensor value has changed. */
+    for (GtkWidget* child = gtk_widget_get_first_child (grid);
+         child != NULL;
+         child = gtk_widget_get_next_sibling (child)) {
+        if (GTK_IS_DRAWING_AREA (child))
+            gtk_widget_queue_draw (child);
+    }
+
+    return TRUE;
+}
+
+
 /*
  * Build the GTK GUI and associate the output widgets with the appropriate data struture so that their values
  * can be updated dynamically.
@@ -355,6 +420,12 @@ activate (GtkApplication* app,
         tick_callback,
         NULL,
         NULL);
+
+    GtkEventController* keys = gtk_event_controller_key_new ();
+    gtk_event_controller_set_propagation_phase (keys, GTK_PHASE_CAPTURE);
+    g_signal_connect (keys, "key-pressed",
+                      G_CALLBACK (on_theme_key_pressed), grid);
+    gtk_widget_add_controller (window, keys);
 
     gtk_window_present (GTK_WINDOW (window));
 }

@@ -4,6 +4,94 @@
 #include "units.h"
 #include <stdio.h>
 
+void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) {
+  const bool analog = rp->base.theme == DISPLAY_ANALOG_1970S;
+  const bool vfd = rp->base.theme == DISPLAY_JAPANESE_VFD;
+  const unsigned int foreground = vfd_color(&rp->base, rp->base.foreground_color, VALID);
+  const unsigned int body = analog ? ANALOG_CAR_BODY : vfd ? VFD_INACTIVE : foreground;
+  const unsigned int outline = analog ? ANALOG_CAR_OUTLINE : foreground;
+  const unsigned int detail = analog ? ANALOG_DETAIL_OUTLINE : foreground;
+  const unsigned int background = analog ? ANALOG_BACKGROUND : vfd ? VFD_BACKGROUND : rp->base.background_color;
+  const unsigned int warning = analog ? ANALOG_TIRE_WARNING_OUTLINE : vfd ? VFD_WARNING : 0xff0000u;
+  cairo_save(cr);
+  cairo_translate(cr,w/2,h/2);
+  double scale = MIN(w*0.26/(82*1.15),h*0.72/170);
+  cairo_scale(cr,scale,scale);
+  /* FD RX-7 plan view, front at the top. Coordinates are symmetric
+   * about the longitudinal axis; keep the outline readable at small sizes. */
+  cairo_set_line_width(cr,1.2);
+  cairo_set_line_join(cr,CAIRO_LINE_JOIN_ROUND);
+  cairo_move_to(cr,0,-83);
+  cairo_curve_to(cr,-12,-83,-24,-81,-28,-75);
+  cairo_curve_to(cr,-33,-65,-33,-48,-31,-35);
+  cairo_curve_to(cr,-30,-16,-30,5,-32,23);
+  cairo_curve_to(cr,-35,43,-35,65,-29,74);
+  cairo_curve_to(cr,-24,81,-12,83,0,83);
+  cairo_curve_to(cr,12,83,24,81,29,74);
+  cairo_curve_to(cr,35,65,35,43,32,23);
+  cairo_curve_to(cr,30,5,30,-16,31,-35);
+  cairo_curve_to(cr,33,-48,33,-65,28,-75);
+  cairo_curve_to(cr,24,-81,12,-83,0,-83);
+  cairo_close_path(cr);
+  set_rgba(cr,body,analog || vfd ? 1 : 0.18); cairo_fill_preserve(cr);
+  set_rgba(cr,outline,1); cairo_stroke(cr);
+
+  /* Swept windshield and rounded rear hatch glass. */
+  cairo_move_to(cr,-25,-27);
+  cairo_curve_to(cr,-18,-39,18,-39,25,-27);
+  cairo_line_to(cr,19,-9);
+  cairo_curve_to(cr,8,-13,-8,-13,-19,-9);
+  cairo_close_path(cr);
+  cairo_move_to(cr,-20,29);
+  cairo_curve_to(cr,-27,34,-27,51,-18,63);
+  cairo_curve_to(cr,-10,73,10,73,18,63);
+  cairo_curve_to(cr,27,51,27,34,20,29);
+  cairo_curve_to(cr,10,26,-10,26,-20,29);
+  cairo_close_path(cr);
+  for (int side=-1;side<=1;side+=2) {
+    cairo_move_to(cr,side*26,-24);
+    cairo_curve_to(cr,side*23,-9,side*20,8,side*23,20);
+    cairo_curve_to(cr,side*25,26,side*29,24,side*29,17);
+    cairo_line_to(cr,side*29,-20);
+    cairo_close_path(cr);
+  }
+  set_rgba(cr,background,1); cairo_fill_preserve(cr);
+  set_rgba(cr,detail,1); cairo_stroke(cr);
+
+  /* Pop-up headlight covers, mirrors and rear spoiler. */
+  for (int side=-1;side<=1;side+=2) {
+    cairo_move_to(cr,side*15,-74);
+    cairo_line_to(cr,side*25,-72);
+    cairo_line_to(cr,side*26,-62);
+    cairo_curve_to(cr,side*26,-60,side*15,-60,side*15,-62);
+    cairo_close_path(cr);
+    set_rgba(cr,detail,1); cairo_stroke(cr);
+    cairo_move_to(cr,side*29,-25);
+    cairo_curve_to(cr,side*38,-31,side*39,-26,side*34,-20);
+    cairo_line_to(cr,side*29,-20);
+    cairo_close_path(cr);
+    set_rgba(cr,body,analog || vfd ? 1 : 0.18); cairo_fill_preserve(cr);
+    set_rgba(cr,detail,1); cairo_stroke(cr);
+  }
+  cairo_move_to(cr,-27,72);
+  cairo_curve_to(cr,-10,76,10,76,27,72);
+  cairo_stroke(cr);
+  /* Tire outlines double as warning indicators; unavailable is distinct. */
+  cairo_set_line_width(cr,1.5);
+  for (int i=0;i<4;i++) {
+    const TPMSSample *sample = &rp->samples[i];
+    bool warn = sample->available && (sample->state == TIMEOUT ||
+        sample->color != rp->base.foreground_color ||
+        (sample->leak_available && sample->leak == 1));
+    rounded_rectangle(cr,i%2 ? 30 : -41,i<2 ? -58 : 38,24,11,2);
+    set_rgba(cr,warn ? (analog ? ANALOG_TIRE_WARNING_FILL : warning) : (analog ? ANALOG_TIRE_FILL : background),1); cairo_fill_preserve(cr);
+    set_rgba(cr,warn ? warning : sample->available ? detail : (analog ? ANALOG_TIRE_STALE_OUTLINE : detail), warn || sample->available || analog ? 1 : 0.35);
+    cairo_stroke(cr);
+  }
+  cairo_restore(cr);
+}
+
+
 static const char *const panel_names[] = {"LF", "RF", "LR", "RR"};
 static const int tire_label_size = DEFAULT_LABEL_FONT_SIZE * 85 / 100;
 
@@ -27,7 +115,7 @@ static bool measure_tpms_layout(cairo_t *cr, double qw, double qh, const Panel *
     if (ext.height > max_label_height) max_label_height = ext.height;
   }
   const double pressure_size = (DEFAULT_VALUE_FONT_SIZE - 30) *
-      (panel->theme == DISPLAY_ANALOG_1970S ? 1.2 : 1.0);
+      (panel->theme == DISPLAY_ANALOG_1970S ? 1.44 : 1.2);
   theme_font(cr, panel, pressure_size, true);
   for (int i = 0; i < 3; i++) {
     cairo_text_extents(cr, reference_values[i], &ext);
@@ -78,8 +166,7 @@ static void draw_tpms_sub_panel(cairo_t *cr, const TPMSPanel *rp,
                                 int panel_number, bool top, bool right,
                                 double w, double h, const TPMSLayout *layout) {
   const TPMSSample *sample = &rp->samples[panel_number];
-  const bool analog = rp->base.theme == DISPLAY_ANALOG_1970S;
-  const double qw = analog ? w * 0.39 : w / 2, qh = h / 2;
+  const double qw = w * 0.39, qh = h / 2;
   const double cx = right ? w-qw/2 : qw/2;
   const double cy = (top ? 0.5 : 1.5) * qh;
   const char *label = panel_names[panel_number];
@@ -122,31 +209,22 @@ static void draw_tpms_sub_panel(cairo_t *cr, const TPMSPanel *rp,
   cairo_text_extents(cr, "255.0 V", &battery_ref);
   cairo_text_extents(cr, "Unknown", &status_ref);
   double left = -(battery_ref.width + status_ref.width + separator_ext.width + 2*gap)/2;
-  set_rgba(cr, vfd_color(&rp->base, sample->color, sample->state), 1.0);
+  const bool normal = sample->state == VALID && sample->color == rp->base.foreground_color && sample->leak_available && sample->leak == 0;
+  const double footer_alpha = normal ? 0.65 : 1.0;
+  set_rgba(cr, vfd_color(&rp->base, sample->color, sample->state), footer_alpha);
   draw_ink_aligned_text(cr, left + battery_ref.width, layout->status_y, battery, true);
   left += battery_ref.width + gap;
   draw_ink_aligned_text(cr, left, layout->status_y, "|", false);
   left += separator_ext.width + gap;
-  set_rgba(cr, sample->leak_available && sample->leak == 1 ? (rp->base.theme == DISPLAY_JAPANESE_VFD ? VFD_WARNING : 0xff0000) : vfd_color(&rp->base, rp->base.foreground_color, VALID), 1.0);
+  set_rgba(cr, sample->leak_available && sample->leak == 1 ? (rp->base.theme == DISPLAY_JAPANESE_VFD ? VFD_WARNING : 0xff0000) : vfd_color(&rp->base, rp->base.foreground_color, VALID), footer_alpha);
   draw_ink_aligned_text(cr, left, layout->status_y, status, false);
   cairo_restore(cr);
 }
 
-void draw_shared_tpms(cairo_t *cr, const TPMSPanel *rp, double w, double h, bool analog) {
+void draw_shared_tpms(cairo_t *cr, const TPMSPanel *rp, double w, double h) {
   TPMSLayout layout;
-  if (measure_tpms_layout(cr, analog ? w*0.39 : w/2, analog ? h/2-12 : h/2, &rp->base, &layout)) {
+  if (measure_tpms_layout(cr, w*0.39, h/2-12, &rp->base, &layout)) {
     for (int i = 0; i < 4; i++)
       draw_tpms_sub_panel(cr, rp, i, i < 2, i % 2 != 0, w, h, &layout);
   }
-}
-
-void draw_divided_tpms(cairo_t *cr, const TPMSPanel *rp, double w, double h) {
-  set_rgba(cr, rp->base.theme == DISPLAY_JAPANESE_VFD ? VFD_INACTIVE : rp->base.foreground_color, 1.0);
-  cairo_set_line_width(cr, 2.0);
-  cairo_move_to(cr, w / 2, h * 0.12);
-  cairo_line_to(cr, w / 2, h * 0.88);
-  cairo_move_to(cr, w * 0.12, h / 2);
-  cairo_line_to(cr, w * 0.88, h / 2);
-  cairo_stroke(cr);
-  draw_shared_tpms(cr, rp, w, h, false);
 }
