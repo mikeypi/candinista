@@ -65,6 +65,8 @@ static bool gps_update(Panel *p) {
       gps.tm_hour = values[3];
       gps.tm_min = values[4];
       gps.tm_sec = values[5];
+      snprintf(rp->utc_time, sizeof rp->utc_time, "%02d:%02d",
+               gps.tm_hour, gps.tm_min);
       time_t t = timegm(&gps);
       struct tm *local = localtime(&t);
       rp->time_color = state == TIMEOUT ? p->timeout_warn_color : p->foreground_color;
@@ -101,7 +103,11 @@ void draw_gps_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
     return;
   }
 
-  theme_get(rp->base.theme)->draw_gps(cr, rp, width, height);
+  const ThemeVTable *theme = theme_get(rp->base.theme);
+  if (rp->base.type == GPS_DRIVING_PANEL)
+    theme->draw_gps_driving(cr, rp, width, height);
+  else
+    theme->draw_gps(cr, rp, width, height);
   cairo_restore(cr);
 }
 

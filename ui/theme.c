@@ -14,6 +14,7 @@ static const ThemeVTable classic_theme = {
   },
     .draw_radial = draw_classic_radial,
     .draw_linear = draw_classic_linear,
+    .draw_gps_driving = draw_driving_gps,
     .draw_gps = draw_classic_gps,
     .draw_tpms = draw_classic_tpms,
 };
@@ -32,6 +33,7 @@ static const ThemeVTable vfd_theme = {
   },
     .draw_radial = draw_vfd_radial,
     .draw_linear = draw_vfd_linear,
+    .draw_gps_driving = draw_driving_gps,
     .draw_gps = draw_vfd_gps,
     .draw_tpms = draw_vfd_tpms,
 };
@@ -48,6 +50,7 @@ static const ThemeVTable analog_theme = {
   },
     .draw_radial = draw_analog_radial,
     .draw_linear = draw_analog_linear,
+    .draw_gps_driving = draw_driving_gps,
     .draw_gps = draw_analog_gps,
     .draw_tpms = draw_analog_tpms,
 };

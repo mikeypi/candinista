@@ -79,6 +79,7 @@ typedef struct {
   PanelValue samples[17];
   PanelRevision groups[5];
   char local_time[80];
+  char utc_time[16];
   int time_color;
   bool time_available;
 } GPSPanel;

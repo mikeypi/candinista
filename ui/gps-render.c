@@ -1,6 +1,7 @@
 #include "gps-render.h"
 #include "cairo-misc.h"
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 
 #define ECUMASTERS_SAT_COUNT_REGISTER 4
@@ -133,4 +134,74 @@ void draw_shared_gps(cairo_t *cr, const GPSPanel *rp, int width, int height, boo
   }
 
   cairo_stroke(cr);
+}
+
+/* Driving display: use only current, finite samples. */
+static bool driving_valid(const PanelValue *s) {
+  return s->available && s->state == VALID && isfinite(s->value);
+}
+
+static void driving_text(cairo_t *cr, const Panel *p, double x, double y,
+                         double size, double max_width, const char *text,
+                         bool numeric, unsigned int color, double alpha) {
+  cairo_text_extents_t ext;
+  theme_font(cr, p, size, numeric);
+  cairo_text_extents(cr, text, &ext);
+  if (ext.width > max_width)
+    theme_font(cr, p, size * max_width / ext.width, numeric);
+  set_rgba(cr, color, alpha);
+  draw_text(cr, x, y, text, TEXT_CENTER);
+}
+
+void draw_driving_gps(cairo_t *cr, const GPSPanel *rp, int width, int height) {
+  const Panel *p = &rp->base;
+  const PanelValue *s = rp->samples;
+  const bool metric = rp->units == KPH;
+  const unsigned int fg = vfd_color(p, p->foreground_color, VALID);
+  const unsigned int warn = vfd_color(p, p->high_warn_color, VALID);
+  const bool fix = driving_valid(&s[5]) && (s[5].value == 3 || s[5].value == 4);
+  const bool fix3 = fix && s[5].value == 4;
+  const bool speed = fix && driving_valid(&s[2]) && s[2].value >= 0;
+  const bool heading = speed && s[2].value >= 5 && driving_valid(&s[6]) &&
+                       s[6].value >= 0 && s[6].value <= 360;
+  char buf[64];
+  if (!cairo_scale_to_fit(cr, width, height, 360, 300)) return;
+  driving_text(cr,p,180,25,15,320,"GPS SPEED",false,fg,.95);
+  if (speed) snprintf(buf,sizeof buf,"%.0f",convert_units(s[2].value,metric?KPH:MPH));
+  else strcpy(buf,"---");
+  driving_text(cr,p,180,110,72,310,buf,speed,fg,1);
+  driving_text(cr,p,180,132,16,320,metric?"km/h":"mph",false,fg,.8);
+  set_rgba(cr,fg,.35); cairo_set_line_width(cr,1);
+  cairo_move_to(cr,20,146); cairo_line_to(cr,340,146);
+  cairo_move_to(cr,20,240); cairo_line_to(cr,340,240); cairo_stroke(cr);
+  if (heading || (speed && s[2].value < 5)) {
+    static const char *const directions[] = {"N","NE","E","SE","S","SW","W","NW"};
+    double course = heading ? fmod(s[6].value,360.0) : 0;
+    int center = (int)floor(course/5);
+    for (int i=center-15;i<=center+15;i++) {
+      double x=180+(i*5-course)*2.0;
+      if (x<20 || x>340) continue;
+      int tick=(i%72+72)%72;
+      bool major=tick%9==0;
+      set_rgba(cr,fg,heading ? (major?.9:.4) : .18);
+      cairo_move_to(cr,x,184); cairo_line_to(cr,x,major?197:190); cairo_stroke(cr);
+      if (major) driving_text(cr,p,x,174,14,42,heading ? directions[tick/9] : "",false,fg,1);
+    }
+    set_rgba(cr,fg,heading?1:.25); cairo_move_to(cr,180,199); cairo_line_to(cr,173,208);
+    cairo_line_to(cr,187,208); cairo_close_path(cr); cairo_fill(cr);
+    snprintf(buf,sizeof buf,"%03d deg",(int)round(course)%360);
+    driving_text(cr,p,180,229,16,300,heading?buf:"STATIONARY",false,fg,heading?1:.65);
+  } else {
+    driving_text(cr,p,180,193,16,320,fix?"COURSE UNAVAILABLE":"NO GPS FIX",false,fix?fg:warn,fix?.65:1);
+  }
+  driving_text(cr,p,65,258,11,100,"ELEVATION",false,fg,.9);
+  if (fix3 && driving_valid(&s[3])) snprintf(buf,sizeof buf,"%.0f %s",convert_units(s[3].value,metric?METER:FOOT),metric?"m":"ft");
+  else strcpy(buf,"---");
+  driving_text(cr,p,65,281,19,104,buf,false,fg,1);
+  driving_text(cr,p,180,258,11,100,"UTC",false,fg,.9);
+  driving_text(cr,p,180,281,19,104,fix && rp->time_available && rp->groups[4].state==VALID?rp->utc_time:"--:--",false,fg,1);
+  driving_text(cr,p,295,258,11,100,"SATELLITES",false,fg,.9);
+  if (driving_valid(&s[4]) && s[4].value>=0) snprintf(buf,sizeof buf,"%.0f SAT / %s",s[4].value,fix3?"3D":fix?"2D":"--");
+  else strcpy(buf,"---");
+  driving_text(cr,p,295,281,19,104,buf,false,fix?fg:warn,1);
 }

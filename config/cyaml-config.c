@@ -280,7 +280,7 @@ static bool read_color(const char *s, int *out) {
 static panel_type read_panel_type(const char *s) {
   static const char *names[] = {"radial_pressure", "radial_temperature",
     "linear_pressure", "linear_temperature", "info", "tpms", "gps", "text",
-    "vertical_linear_pressure", "vertical_linear_temperature"};
+    "vertical_linear_pressure", "vertical_linear_temperature", "gps_driving"};
   for (unsigned int i = 0; i < G_N_ELEMENTS(names); ++i)
     if (!g_ascii_strcasecmp(s, names[i])) return (panel_type)i;
   return UNKNOWN_PANEL;
@@ -348,6 +348,7 @@ static const InputSlot tpms_inputs[] = {
 
 static const InputSlot *panel_inputs(panel_type type, unsigned int *count) {
   switch (type) {
+  case GPS_DRIVING_PANEL:
   case GPS_PANEL: *count = G_N_ELEMENTS(gps_inputs); return gps_inputs;
   case TPMS_PANEL: *count = G_N_ELEMENTS(tpms_inputs); return tpms_inputs;
   case RADIAL_PRESSURE_PANEL: case RADIAL_TEMPERATURE_PANEL:
@@ -458,6 +459,8 @@ static const char *validate_panel(const PanelYaml *y, PanelValidated *v, GHashTa
       !read_units(y -> temperature_units, &temperature))
     return "unknown units";
 
+  if (type == GPS_DRIVING_PANEL && y->units && units != MPH && units != KPH)
+    return "gps_driving units must be mph or kph";
   v -> type = type; v -> min = min; v -> max = max;
   v -> units = units; v -> pressure = pressure; v -> temperature = temperature;
   return NULL;
@@ -515,6 +518,7 @@ static const char *construct_panel(const PanelYaml *y, const PanelValidated *v, 
     if (y -> output_format) g_strlcpy(t -> output_format, y -> output_format, sizeof t -> output_format);
     break;
   }
+  case GPS_DRIVING_PANEL:
   case GPS_PANEL:
     if (y -> units) ((GPSPanel *)p) -> units = units;
     break;
@@ -790,6 +794,7 @@ static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b,
     y -> units = str_from_unit_enum(t -> units);
     break;
   }
+  case GPS_DRIVING_PANEL:
   case GPS_PANEL:
     y -> units = str_from_unit_enum(((const GPSPanel *)p) -> units);
     break;

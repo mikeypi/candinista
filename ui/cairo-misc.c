@@ -264,7 +264,7 @@ static bool is_styled_gauge(const Panel *p) {
   return (p->type == RADIAL_PRESSURE_PANEL || p->type == RADIAL_TEMPERATURE_PANEL ||
        p->type == LINEAR_PRESSURE_PANEL || p->type == LINEAR_TEMPERATURE_PANEL ||
        p->type == VERTICAL_LINEAR_PRESSURE_PANEL || p->type == VERTICAL_LINEAR_TEMPERATURE_PANEL ||
-       p->type == GPS_PANEL || p->type == TPMS_PANEL);
+       p->type == GPS_PANEL || p->type == GPS_DRIVING_PANEL || p->type == TPMS_PANEL);
 }
 
 void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {

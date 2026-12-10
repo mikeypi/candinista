@@ -22,6 +22,7 @@ typedef struct ThemeVTable {
   ThemeStyle style;
   void (*draw_radial)(cairo_t *, const RadialPanel *);
   void (*draw_linear)(cairo_t *, const LinearPanel *, int, int);
+  void (*draw_gps_driving)(cairo_t *, const GPSPanel *, int, int);
   void (*draw_gps)(cairo_t *, const GPSPanel *, int, int);
   void (*draw_tpms)(cairo_t *, const TPMSPanel *, double, double);
 } ThemeVTable;

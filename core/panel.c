@@ -2,6 +2,7 @@
 #include <stdio.h>
 
 #include "panel.h"
+#include "panel_specs.h"
 
 char *string_from_panel_type_enum(const panel_type t) {
   switch (t) {
@@ -21,6 +22,8 @@ char *string_from_panel_type_enum(const panel_type t) {
     return ("info");
   case TPMS_PANEL:
     return ("tpms");
+  case GPS_DRIVING_PANEL:
+    return "gps_driving";
   case GPS_PANEL:
     return ("gps");
   case TEXT_PANEL:
@@ -50,6 +53,7 @@ Panel *panel_create(panel_type type) {
   case TPMS_PANEL:
     p = create_tpms_panel();
     break;
+  case GPS_DRIVING_PANEL:
   case GPS_PANEL:
     p = create_gps_panel();
     break;
@@ -63,6 +67,8 @@ Panel *panel_create(panel_type type) {
   if (!p)
     return NULL;
   p->type = type;
+  if (type == GPS_DRIVING_PANEL)
+    ((GPSPanel *)p)->units = MPH;
   p->row_span = p->column_span = 1;
   p->background_color = DEFAULT_BACKGROUND_RGB;
   p->foreground_color = DEFAULT_FOREGROUND_RGB;

@@ -7,4 +7,5 @@ void draw_classic_gps(cairo_t *, const GPSPanel *, int, int);
 void draw_vfd_gps(cairo_t *, const GPSPanel *, int, int);
 void draw_analog_gps(cairo_t *, const GPSPanel *, int, int);
 void draw_shared_gps(cairo_t *, const GPSPanel *, int, int, bool analog);
+void draw_driving_gps(cairo_t *, const GPSPanel *, int, int);
 #endif
