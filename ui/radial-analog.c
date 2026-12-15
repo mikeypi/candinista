@@ -30,7 +30,7 @@ void draw_analog_radial(cairo_t *cr, const RadialPanel *rp) {
   bool range_ok = isfinite(span) && span > 0;
   bool warning = rp->sample.state == TIMEOUT ||
       rp->sample.color != rp->base.foreground_color;
-  unsigned int reading = warning ? rp->sample.color : ivory;
+  unsigned int reading = warning ? (unsigned int)rp->sample.color : ivory;
   set_rgba(cr, ANALOG_BEZEL, 1);
   cairo_arc(cr,c,c,140,0,2*M_PI); cairo_fill(cr);
   set_rgba(cr, ANALOG_RADIAL_BEZEL_INNER, 1);
@@ -87,7 +87,7 @@ void draw_analog_radial(cairo_t *cr, const RadialPanel *rp) {
       cairo_set_line_width(cr,2);
       cairo_move_to(cr,c+120*cos(a),c+120*sin(a));
       cairo_line_to(cr,c+106*cos(a),c+106*sin(a)); cairo_stroke(cr);
-      char text[32]; snprintf(text,sizeof text,"%.4g",major[i]);
+      char text[32]; snprintf(text,sizeof text,"%.4g",convert_units(major[i], rp->units));
       analog_center_text(cr,c+88*cos(a),c+88*sin(a),text,45);
 
     }
@@ -114,7 +114,7 @@ void draw_analog_radial(cairo_t *cr, const RadialPanel *rp) {
   char text[80];
   if (rp->sample.state == TIMEOUT) snprintf(text,sizeof text,"STALE");
   else if (!isfinite(value)) snprintf(text,sizeof text,"--");
-  else snprintf(text,sizeof text,rp->output_format,value);
+  else snprintf(text,sizeof text,rp->output_format,convert_units(value, rp->units));
   set_rgba(cr,reading,1); cairo_set_font_size(cr,28);
   analog_center_text(cr,c,233,text,80);
 }

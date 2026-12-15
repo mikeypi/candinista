@@ -13,7 +13,7 @@
 
 static bool text_update(Panel *p) {
   TextPanel *rp = (TextPanel *)p;
-  return panel_update_value(p, rp->units, &rp->sample);
+  return panel_update_value(p, &rp->sample);
 }
 
 void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
@@ -24,12 +24,13 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
 
 
   double value = rp->sample.value;
-  int foreground_color = rp->sample.color;
+  unsigned int foreground_color = vfd_color(&rp->base, rp->sample.color, rp->sample.state);
 
   if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
 
   if (!rp->sample.available) {
+    draw_unavailable_sample(cr, &rp->base, rp->label, width, height, rp->sample.state);
     cairo_restore(cr);
     return;
   }
@@ -39,7 +40,7 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
   const double usable_height = height - 2 * margin;
   const char *units = str_from_unit_enum(rp->units);
   char buffer[80];
-  snprintf(buffer, sizeof buffer, rp->output_format, value);
+  snprintf(buffer, sizeof buffer, rp->output_format, convert_units(value, rp->units));
 
   /* Measure both header fields at a common reference size. */
   cairo_text_extents_t label_ext, units_ext, value_ext;

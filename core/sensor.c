@@ -50,6 +50,9 @@ void sensor_print(FILE *fp, const Sensor *s) {
     fprintf(fp, "    scale: %.17g\n", s -> scale);
   }
 
+  if (s->has_raw_min) fprintf(fp, "    raw_min: %.17g\n", s->raw_min);
+  if (s->has_raw_max) fprintf(fp, "    raw_max: %.17g\n", s->raw_max);
+  if (s->has_raw_invalid) fprintf(fp, "    raw_invalid: %.17g\n", s->raw_invalid);
   if (s->mask) fprintf(fp, "    mask: %u\n", s->mask);
   if (s -> multiplexed) {
     fprintf(fp, "    multiplexed: true\n");
@@ -62,6 +65,13 @@ void sensor_print(FILE *fp, const Sensor *s) {
   yaml_print_string(fp, "    register", s -> register_name);
   fprintf(fp, "    timeout: %" G_GINT64_FORMAT "\n",
           register_get_timeout(s -> data_register_id));
+}
+
+bool sensor_raw_valid(const Sensor *s, double raw) {
+  return isfinite(raw) &&
+      (!s->has_raw_min || raw >= s->raw_min) &&
+      (!s->has_raw_max || raw <= s->raw_max) &&
+      (!s->has_raw_invalid || raw != s->raw_invalid);
 }
 
 /* Decode a field after CAN ID and multiplexer selection. */
@@ -102,6 +112,11 @@ bool sensor_decode(const Sensor *s, const struct can_frame *frame,
         if (x & (UINT32_C(1) << (bits - 1))) {
             value -= (double) (UINT64_C(1) << bits);
         }
+    }
+
+    if (!sensor_raw_valid(s, value)) {
+        *result = NAN;
+        return true;
     }
 
     if (0 != sensor_get_n_values (s)) {

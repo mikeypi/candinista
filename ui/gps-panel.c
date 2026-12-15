@@ -1,3 +1,4 @@
+#include <math.h>
 #define XOFFSET 0
 #define YOFFSET 40
 
@@ -45,7 +46,7 @@ static bool gps_update(Panel *p) {
   for (unsigned int i = 0; i < 5; i++) {
     double values[6];
     guint64 revision;
-    register_state state = register_read_group_revision(p->data_register_ids + starts[i],
+    register_state state = register_read_group_partial(p->data_register_ids + starts[i],
                                                counts[i], values, &revision);
     if (!panel_revision_changed(&rp->groups[i], revision, state))
       continue;
@@ -57,6 +58,10 @@ static bool gps_update(Panel *p) {
         rp->samples[starts[i] + j].available = false;
     if (state == STALE)
       continue;
+    bool finite = true;
+    for (unsigned int j = 0; j < counts[i]; j++)
+      if (!isfinite(values[j])) finite = false;
+    if (i == 4 && !finite) continue;
     if (i == 4) {
       struct tm gps = {0};
       gps.tm_year = values[0] - 1900;
@@ -76,11 +81,11 @@ static bool gps_update(Panel *p) {
     } else {
       for (unsigned int j = 0; j < counts[i]; j++) {
         PanelValue *sample = &rp->samples[starts[i] + j];
-        sample->state = state;
+        sample->state = state == TIMEOUT ? TIMEOUT : isfinite(values[j]) ? VALID : INVALID;
         sample->value = values[j];
         sample->color = state == TIMEOUT ? p->timeout_warn_color
                                          : get_fg_color(p, values[j]);
-        sample->available = true;
+        sample->available = isfinite(values[j]);
       }
     }
   }

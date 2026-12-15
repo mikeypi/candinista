@@ -22,6 +22,13 @@ struct Sensor {
   size_t n_values;
   double offset;
   double scale;
+  bool has_raw_min;
+  double raw_min;
+  bool has_raw_max;
+  double raw_max;
+  bool has_raw_invalid;
+  double raw_invalid;
+
   uint32_t mask; /* zero means unmasked */
   bool is_signed;
   unsigned int little_endian;
@@ -53,7 +60,9 @@ static inline int sensor_get_n_values(const Sensor *s) { return s->n_values; };
 static inline double sensor_get_offset(const Sensor *s) { return s->offset; }
 static inline double sensor_get_scale(const Sensor *s) { return s->scale; }
 
-/* Returns false for an invalid field; leaves result unchanged on failure. */
+/* Returns false for a malformed field; leaves result unchanged on failure. */
+/* Raw limits apply to the decoded integer, before calibration. */
+bool sensor_raw_valid(const Sensor *s, double raw);
 bool sensor_decode(const Sensor *s, const struct can_frame *frame,
                    double *result);
 

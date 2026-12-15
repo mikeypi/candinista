@@ -81,6 +81,8 @@ void draw_shared_gps(cairo_t *cr, const GPSPanel *rp, int width, int height, boo
           sample->value == 1 ? "No Fix" : sample->value == 3 ? "GPS-2D" :
           sample->value == 4 ? "GPS-3D" : "Unknown";
       snprintf(values[i], sizeof values[i], "%s", status);
+    } else if (!sample->available && (sample->state == INVALID || sample->state == TIMEOUT)) {
+      snprintf(values[i], sizeof values[i], "---");
     } else if (sample->available) {
       snprintf(values[i], sizeof values[i],
                indices[i] == ECUMASTERS_SAT_COUNT_REGISTER ? "%.0f" : "%.1f",

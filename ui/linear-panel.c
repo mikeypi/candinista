@@ -15,7 +15,7 @@
 
 static bool linear_update(Panel *p) {
   LinearPanel *rp = (LinearPanel *)p;
-  return panel_update_value(p, rp->units, &rp->sample);
+  return panel_update_value(p, &rp->sample);
 }
 
 void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
@@ -27,6 +27,7 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
   if (!rp->sample.available) {
+    draw_unavailable_sample(cr, &rp->base, rp->label, width, height, rp->sample.state);
     cairo_restore(cr);
     return;
   }

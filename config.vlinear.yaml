@@ -663,10 +663,10 @@ panels:
   label: Intake
   output_format: '%.0f'
   units: "\xB0F"
-  min_value: 0
-  max_value: 130
-  low_warn: -10
-  high_warn: 110
+  min_value: -40
+  max_value: 65
+  low_warn: 0
+  high_warn: 70
   foreground_color: 0xffa600
   background_color: 0x0
   timeout_warn_color: 0x0
@@ -706,9 +706,9 @@ panels:
   output_format: '%.0f'
   units: "\xB0F"
   min_value: -1
-  max_value: 220
-  low_warn: 60
-  high_warn: 180
+  max_value: 105
+  low_warn: 16
+  high_warn: 82
   foreground_color: 0xffa600
   background_color: 0x0
   timeout_warn_color: 0x0
@@ -748,9 +748,9 @@ panels:
   output_format: '%.0f'
   units: "\xB0F"
   min_value: -1
-  max_value: 220
-  low_warn: 60
-  high_warn: 180
+  max_value: 105
+  low_warn: 16
+  high_warn: 82
   foreground_color: 0xffa600
   background_color: 0x0
   timeout_warn_color: 0x0
@@ -790,9 +790,9 @@ panels:
   output_format: '%.0f'
   units: psi
   min_value: 0
-  max_value: 250
-  low_warn: 40
-  high_warn: 180
+  max_value: 8
+  low_warn: 3
+  high_warn: 5.5
   foreground_color: 0xffa600
   background_color: 0x0
   timeout_warn_color: 0x0
@@ -831,10 +831,10 @@ panels:
   label: MAP
   output_format: '%.0f'
   units: kPa
-  min_value: -101
-  max_value: 100
-  low_warn: -1000
-  high_warn: 1000
+  min_value: 1
+  max_value: 4
+  low_warn: 1.5
+  high_warn: 3.5
   foreground_color: 0xffa600
   background_color: 0x0
   timeout_warn_color: 0x0

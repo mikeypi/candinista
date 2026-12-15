@@ -12,6 +12,7 @@
 typedef struct {
   char *name, *can_id, *scale;
   double offset;
+  char *raw_min, *raw_max, *raw_invalid;
   unsigned int mask;
   bool is_signed, little_endian, multiplexed;
   int can_data_offset, can_data_width;
@@ -109,6 +110,9 @@ static const cyaml_schema_field_t sensor_fields[] = {
   CYAML_FIELD_STRING_PTR("register", CYAML_FLAG_POINTER, SensorYaml, reg, 1, 79),
   CYAML_FIELD_STRING_PTR("scale", OPT, SensorYaml, scale, 1, 128),
   CYAML_FIELD_FLOAT("offset", CYAML_FLAG_OPTIONAL, SensorYaml, offset),
+  CYAML_FIELD_STRING_PTR("raw_min", OPT, SensorYaml, raw_min, 1, 128),
+  CYAML_FIELD_STRING_PTR("raw_max", OPT, SensorYaml, raw_max, 1, 128),
+  CYAML_FIELD_STRING_PTR("raw_invalid", OPT, SensorYaml, raw_invalid, 1, 128),
   CYAML_FIELD_UINT("mask", CYAML_FLAG_OPTIONAL, SensorYaml, mask),
   CYAML_FIELD_BOOL("signed", CYAML_FLAG_OPTIONAL, SensorYaml, is_signed),
   CYAML_FIELD_BOOL("little_endian", CYAML_FLAG_OPTIONAL, SensorYaml, little_endian),
@@ -217,6 +221,26 @@ static const char *validate_sensor(const SensorYaml *y, Sensor *s) {
   if (!read_double(y -> scale, 1, &s -> scale) || !isfinite(y -> offset))
     return "invalid scale or offset";
   s -> offset = y -> offset;
+  s->has_raw_min = y->raw_min != NULL;
+  if (!read_double(y->raw_min, 0, &s->raw_min) || trunc(s->raw_min) != s->raw_min)
+    return "invalid raw_min (expected integer)";
+  s->has_raw_max = y->raw_max != NULL;
+  if (!read_double(y->raw_max, 0, &s->raw_max) || trunc(s->raw_max) != s->raw_max)
+    return "invalid raw_max (expected integer)";
+  s->has_raw_invalid = y->raw_invalid != NULL;
+  if (!read_double(y->raw_invalid, 0, &s->raw_invalid) || trunc(s->raw_invalid) != s->raw_invalid)
+    return "invalid raw_invalid (expected integer)";
+  double raw_lo = y->is_signed ? -ldexp(1.0, 8 * y->can_data_width - 1) : 0;
+  double raw_hi = y->is_signed ? -raw_lo - 1 : ldexp(1.0, 8 * y->can_data_width) - 1;
+  if (y->mask) raw_hi = y->mask;
+  if (s->has_raw_min && (s->raw_min < raw_lo || s->raw_min > raw_hi))
+    return "raw_min outside decoded field range";
+  if (s->has_raw_max && (s->raw_max < raw_lo || s->raw_max > raw_hi))
+    return "raw_max outside decoded field range";
+  if (s->has_raw_invalid && (s->raw_invalid < raw_lo || s->raw_invalid > raw_hi))
+    return "raw_invalid outside decoded field range";
+  if (s->has_raw_min && s->has_raw_max && s->raw_min > s->raw_max)
+    return "raw_min exceeds raw_max";
   if (y -> x_values_count != y -> y_values_count || (!!y -> x_values != !!y -> y_values))
     return "interpolation arrays must both exist and have equal lengths";
   if (y -> x_values_count) {
@@ -699,6 +723,10 @@ cleanup:
  * Arrays and existing strings are borrowed from the runtime configuration. */
 typedef struct {
   char id[32], scale[G_ASCII_DTOSTR_BUF_SIZE];
+  char raw_min[G_ASCII_DTOSTR_BUF_SIZE];
+  char raw_max[G_ASCII_DTOSTR_BUF_SIZE];
+  char raw_invalid[G_ASCII_DTOSTR_BUF_SIZE];
+
 } SensorSave;
 typedef struct {
   char min[G_ASCII_DTOSTR_BUF_SIZE], max[G_ASCII_DTOSTR_BUF_SIZE];
@@ -716,6 +744,13 @@ static void export_sensor(const Sensor *s, SensorYaml *y, SensorSave *b) {
   y -> timeout = register_get_timeout(s -> data_register_id);
   y -> scale = g_ascii_dtostr(b -> scale, sizeof b -> scale, s -> scale);
   y -> offset = s -> offset;
+  if (s->has_raw_min)
+    y->raw_min = g_ascii_dtostr(b->raw_min, sizeof b->raw_min, s->raw_min);
+  if (s->has_raw_max)
+    y->raw_max = g_ascii_dtostr(b->raw_max, sizeof b->raw_max, s->raw_max);
+  if (s->has_raw_invalid)
+    y->raw_invalid = g_ascii_dtostr(b->raw_invalid, sizeof b->raw_invalid, s->raw_invalid);
+
   y -> mask = s -> mask;
   y -> is_signed = s -> is_signed;
   y -> little_endian = s -> little_endian;

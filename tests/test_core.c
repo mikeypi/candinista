@@ -5,6 +5,23 @@
 #include "registers.h"
 #include "candinista.h"
 
+static void test_raw_limits(void) {
+    Sensor s = {0};
+    g_assert_true(sensor_raw_valid(&s, 65535));
+    s.has_raw_min = s.has_raw_max = true;
+    s.raw_min = 400; s.raw_max = 4600;
+    g_assert_true(sensor_raw_valid(&s, 400));
+    g_assert_true(sensor_raw_valid(&s, 4600));
+    g_assert_false(sensor_raw_valid(&s, 399));
+    g_assert_false(sensor_raw_valid(&s, 5023));
+    s.has_raw_min = s.has_raw_max = false;
+    s.has_raw_invalid = true; s.raw_invalid = 65535;
+    g_assert_false(sensor_raw_valid(&s, 65535));
+    g_assert_true(sensor_raw_valid(&s, 0));
+    s.raw_invalid = 0;
+    g_assert_false(sensor_raw_valid(&s, 0));
+}
+
 static void test_sensor(void) {
     Sensor s = {.can_data_offset = 1, .can_data_width = 2, .scale = 1};
     struct can_frame frame = {.len = 3, .data = {0, 0x12, 0x34}};
@@ -185,11 +202,33 @@ static void test_can_frame(void) {
     g_assert_cmpint(register_read_group(right, 2, out), ==, VALID);
     g_assert_cmpfloat(out[0], ==, 154);
     g_assert_cmpfloat(out[1], ==, 24);
+    /* Invalid samples must not discard valid siblings in the same frame. */
+    sensors[2].has_raw_invalid = true;
+    sensors[2].raw_invalid = 255;
+    frame = (struct can_frame){.can_id=0x77e, .len=8, .data={1,0,151,255}};
+    g_assert_true(can_process_frame(&config, &frame));
+    g_assert_cmpint(register_read(21, &value), ==, VALID);
+    g_assert_cmpfloat(value, ==, 151);
+    g_assert_cmpint(register_read(22, &value), ==, INVALID);
+    g_assert_cmpint(register_read_group(left, 2, out), ==, INVALID);
+    g_assert_cmpint(register_read_group_partial(left, 2, out, NULL), ==, INVALID);
+    g_assert_cmpfloat(out[0], ==, 151);
+    g_assert_true(isnan(out[1]));
+    register_set_timeout(22, 1);
+    g_usleep(1000);
+    g_assert_cmpint(register_read(22, &value), ==, TIMEOUT);
+    g_assert_true(isnan(value));
+    register_set_timeout(22, 0);
+    frame.data[3] = 24;
+    g_assert_true(can_process_frame(&config, &frame));
+    g_assert_cmpint(register_read_group(left, 2, out), ==, VALID);
+    g_assert_cmpfloat(out[1], ==, 24);
     g_hash_table_destroy(config.sensor_hash_table);
 }
 
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
+    g_test_add_func("/core/raw_limits", test_raw_limits);
     g_test_add_func("/core/sensor", test_sensor);
     g_test_add_func("/core/interpolation", test_interpolation);
     g_test_add_func("/core/registers", test_registers);

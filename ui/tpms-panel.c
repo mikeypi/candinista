@@ -1,3 +1,4 @@
+#include <math.h>
 #include "tpms-render.h"
 #include "theme.h"
 #include <assert.h>
@@ -41,19 +42,21 @@ static bool tpms_update(Panel *p) {
     if (p->data_register_id_count > 12+i) ids[3] = p->data_register_ids[12+i];
     bool has_leak = ids[3] < RLAST;
     guint64 revision;
-    register_state state = register_read_group_revision(ids, has_leak ? 4 : 3, values, &revision);
+    register_state state = register_read_group_partial(ids, has_leak ? 4 : 3, values, &revision);
     if (!panel_revision_changed(&rp->groups[i], revision, state))
       continue;
     changed = true;
     sample->available = false;
     sample->state = state;
-    sample->leak_available = has_leak && state == VALID;
+    sample->leak_available = false;
     if (state == STALE)
       continue;
+    sample->leak_available = has_leak && state != TIMEOUT && isfinite(values[3]);
     sample->pressure = convert_units(values[0], rp->pressure_units);
     sample->temperature = convert_units(values[1], rp->temperature_units);
     sample->battery_voltage = values[2];
     if (has_leak) sample->leak = values[3];
+    sample->state = state == TIMEOUT ? TIMEOUT : VALID;
     sample->color = state == TIMEOUT ? p->timeout_warn_color
                                      : get_fg_color(p, sample->pressure);
     sample->available = true;

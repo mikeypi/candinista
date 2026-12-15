@@ -264,7 +264,7 @@ static bool is_styled_gauge(const Panel *p) {
   return (p->type == RADIAL_PRESSURE_PANEL || p->type == RADIAL_TEMPERATURE_PANEL ||
        p->type == LINEAR_PRESSURE_PANEL || p->type == LINEAR_TEMPERATURE_PANEL ||
        p->type == VERTICAL_LINEAR_PRESSURE_PANEL || p->type == VERTICAL_LINEAR_TEMPERATURE_PANEL ||
-       p->type == GPS_PANEL || p->type == GPS_DRIVING_PANEL || p->type == TPMS_PANEL);
+       p->type == TEXT_PANEL || p->type == GPS_PANEL || p->type == GPS_DRIVING_PANEL || p->type == TPMS_PANEL);
 }
 
 void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
@@ -273,7 +273,7 @@ void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
   const ThemeStyle *style = &theme_get(p->theme)->style;
   bool use_style = style->override_background &&
       (!style->gauge_only_background || is_styled_gauge(p));
-  set_rgba(cr, use_style ? style->background : p->background_color, 1.0);
+  set_rgba(cr, use_style ? style->background : (unsigned int)p->background_color, 1.0);
   cairo_paint(cr);
 }
 
@@ -284,7 +284,7 @@ void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
   cairo_set_line_width(cr, 1.0);
   bool use_style = style->override_border &&
       (!style->gauge_only_background || is_styled_gauge(p));
-  set_rgba(cr, use_style ? style->border : p->foreground_color, 1.0);
+  set_rgba(cr, use_style ? style->border : (unsigned int)p->foreground_color, 1.0);
   rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
   cairo_stroke(cr);
 }
@@ -327,4 +327,18 @@ void theme_font(cairo_t *cr, const Panel *p, double size, bool numeric) {
 void analog_face(cairo_t *cr, double w, double h) {
   set_rgba(cr, ANALOG_BEZEL, 1); rounded_rectangle(cr, 5, 5, h-10, w-10, 8); cairo_fill(cr);
   set_rgba(cr, ANALOG_FACE, 1); rounded_rectangle(cr, 8, 8, h-16, w-16, 6); cairo_fill(cr);
+}
+
+void draw_unavailable_sample(cairo_t *cr, const Panel *p, const char *label,
+                             int width, int height, register_state state) {
+  if (state != INVALID && state != TIMEOUT) return;
+  double size = fmin(width, height);
+  set_rgba(cr, p->foreground_color, 1);
+  theme_font(cr, p, size * 0.10, false);
+  draw_text(cr, width / 2.0, height * 0.25, label, TEXT_CENTER);
+  theme_font(cr, p, size * 0.22, true);
+  draw_text(cr, width / 2.0, height * 0.55, "---", TEXT_CENTER);
+  theme_font(cr, p, size * 0.08, false);
+  draw_text(cr, width / 2.0, height * 0.75,
+            state == INVALID ? "INVALID" : "TIMEOUT", TEXT_CENTER);
 }

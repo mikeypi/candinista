@@ -75,6 +75,7 @@ extern void draw_panel_border(cairo_t *cr, const Panel *p, int width,
                               int height);
 
 /* On success, caller owns one saved Cairo state and must restore it. */
+extern void draw_unavailable_sample(cairo_t *, const Panel *, const char *, int, int, register_state);
 extern bool begin_panel_draw(cairo_t *, const Panel *, int, int);
 /* Requires a successful begin_panel_draw; restores state on failure. */
 extern bool begin_panel_content(cairo_t *, int, int, double, double, bool);

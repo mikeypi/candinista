@@ -50,7 +50,7 @@ void draw_vfd_radial(cairo_t *cr, const RadialPanel *rp) {
       cairo_set_line_width(cr, 1.3);
       cairo_stroke(cr);
       char text[32];
-      snprintf(text, sizeof text, "%.4g", v);
+      snprintf(text, sizeof text, "%.4g", convert_units(v, rp->units));
       cairo_text_extents_t ext;
       cairo_text_extents(cr, text, &ext);
       double tx = CLAMP(center + (133 + ext.width/2*fabs(x) + ext.height/2*fabs(y))*x, 5 + ext.width/2, 295 - ext.width/2);
@@ -70,7 +70,7 @@ void draw_vfd_radial(cairo_t *cr, const RadialPanel *rp) {
   set_label_font(cr, 17);
   draw_text(cr, center, 215, str_from_unit_enum(rp->units), TEXT_CENTER);
   cairo_restore(cr);
-  draw_formatted_value(cr, center, 181, value, rp->output_format,
+  draw_formatted_value(cr, center, 181, convert_units(value, rp->units), rp->output_format,
                        DEFAULT_VALUE_FONT_SIZE - 10, VALUE_COMPACT,
                        foreground_color, true, false);
 }

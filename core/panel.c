@@ -1,3 +1,4 @@
+#include <math.h>
 #include <gtk/gtk.h>
 #include <stdio.h>
 
@@ -114,9 +115,10 @@ bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
   switch (register_read(p->data_register_ids[index], &raw)) {
   case VALID:
     *value = convert_units(raw, units);
-    *foreground_color = get_fg_color(p, *value);
+    *foreground_color = get_fg_color(p, raw);
     return true;
   case TIMEOUT:
+    if (!isfinite(raw)) return false;
     *value = convert_units(raw, units);
     *foreground_color = p->timeout_warn_color;
     return true;
@@ -138,7 +140,7 @@ bool panel_revision_changed(PanelRevision *previous, guint64 revision,
   return changed;
 }
 
-bool panel_update_value(const Panel *p, unit_type units, PanelValue *sample) {
+bool panel_update_value(const Panel *p, PanelValue *sample) {
   double raw;
   guint64 revision = 0;
   register_state state = STALE;
@@ -148,9 +150,9 @@ bool panel_update_value(const Panel *p, unit_type units, PanelValue *sample) {
     return false;
   sample->revision = revision;
   sample->state = state;
-  sample->available = state != STALE;
+  sample->available = (state == VALID || state == TIMEOUT) && isfinite(raw);
   if (sample->available) {
-    sample->value = convert_units(raw, units);
+    sample->value = raw;
     sample->color = state == TIMEOUT ? p->timeout_warn_color : get_fg_color(p, sample->value);
   }
   return true;

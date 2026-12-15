@@ -76,15 +76,15 @@ void draw_classic_radial(cairo_t *cr, const RadialPanel *rp) {
    * Draw labels and current value
    */
   draw_units(cr, 238 + XOFFSET, 85 + YOFFSET, rp->units, foreground_color);
-  draw_scale_value(cr, 255 + XOFFSET, 248 + YOFFSET, rp->max, 3,
+  draw_scale_value(cr, 255 + XOFFSET, 248 + YOFFSET, convert_units(rp->max, rp->units), 3,
                    foreground_color);
-  draw_scale_value(cr, 60 + XOFFSET, 165 + YOFFSET, rp->min, 2,
+  draw_scale_value(cr, 60 + XOFFSET, 165 + YOFFSET, convert_units(rp->min, rp->units), 2,
                    foreground_color);
   draw_label(cr, 70 + XOFFSET, 210 + YOFFSET, rp->label, foreground_color);
 
   cairo_set_line_width(cr, 1.0);
 
-  draw_formatted_value(cr, center, 160 + YOFFSET, value,
+  draw_formatted_value(cr, center, 160 + YOFFSET, convert_units(value, rp->units),
                        rp->output_format, DEFAULT_VALUE_FONT_SIZE - 10,
                        VALUE_COMPACT, foreground_color, true, true);
 }

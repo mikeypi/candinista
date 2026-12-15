@@ -49,7 +49,7 @@ void register_write(unsigned int id, double value) {
   register_write_group(&id, 1, &value);
 }
 
-register_state register_read_group_revision(const unsigned int *ids, unsigned int count,
+static register_state read_group_revision(bool partial, const unsigned int *ids, unsigned int count,
                                    double *values, guint64 *revision) {
   if (revision)
     *revision = 0;
@@ -74,12 +74,30 @@ register_state register_read_group_revision(const unsigned int *ids, unsigned in
       g_get_monotonic_time() - first -> last_update > first -> timeout)
     state = TIMEOUT;
 
+  for (unsigned int i = 0; i < count; i++) {
+    if (isnan(data_register_file[ids[i]].value)) {
+      if (state != TIMEOUT) {
+        state = INVALID;
+        if (!partial) goto done;
+      }
+    }
+  }
   for (unsigned int i = 0; i < count; i++)
     values[i] = data_register_file[ids[i]].value;
 
 done:
   g_mutex_unlock(&register_mutex);
   return state;
+}
+
+register_state register_read_group_revision(const unsigned int *ids, unsigned int count,
+    double *values, guint64 *revision) {
+  return read_group_revision(false, ids, count, values, revision);
+}
+
+register_state register_read_group_partial(const unsigned int *ids, unsigned int count,
+    double *values, guint64 *revision) {
+  return read_group_revision(true, ids, count, values, revision);
 }
 
 register_state register_read_group(const unsigned int *ids, unsigned int count,

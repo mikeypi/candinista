@@ -100,17 +100,17 @@ Panel *panel_create(panel_type type);
 bool panel_finalize(Panel *p);
 bool panel_update(Panel *p);
 bool panel_revision_changed(PanelRevision *previous, guint64 revision, register_state state);
-bool panel_update_value(const Panel *p, unit_type units, PanelValue *sample);
+bool panel_update_value(const Panel *p, PanelValue *sample);
 
 /* base functions (work for all panel types) */
 static inline int panel_get_column_index(const Panel *g) {
-  return (g->column_index);
+  return (g -> column_index);
 }
-static inline int panel_get_row_index(const Panel *g) { return (g->row_index); }
+static inline int panel_get_row_index(const Panel *g) { return (g -> row_index); }
 static inline int panel_get_layer_index(const Panel *g) {
-  return (g->layer_index);
+  return (g -> layer_index);
 }
-static inline panel_type panel_get_type(const Panel *g) { return (g->type); }
+static inline panel_type panel_get_type(const Panel *g) { return (g -> type); }
 void panel_destroy(Panel *p);
 
 /* Returns false if no sample is available to draw. */
@@ -119,6 +119,4 @@ bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
 
 int get_fg_color(const Panel *g, const double value);
 
-/* virtual functions */
-// void   panel_draw (Panel* g, void* cairo_ctx);
 #endif

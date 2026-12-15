@@ -49,7 +49,7 @@ void draw_analog_linear(cairo_t *cr, const LinearPanel *p, int width, int height
     }
     for (int i=0;i<n;i++) {
       double f=(ticks[i]-p->min)/span, a=vertical ? y+length*(1-f) : x+length*f;
-      char text[32]; snprintf(text,sizeof text,"%.4g",ticks[i]);
+      char text[32]; snprintf(text,sizeof text,"%.4g",convert_units(ticks[i], p->units));
       cairo_set_line_width(cr,1.5);
       if (vertical) { cairo_move_to(cr,x+27,a); cairo_line_to(cr,x+38,a); cairo_stroke(cr); draw_text(cr,x+43,a+4,text,TEXT_LEFT); }
       else { cairo_move_to(cr,a,y+28); cairo_line_to(cr,a,y+40); cairo_stroke(cr); draw_text(cr,a,y+55,text,TEXT_CENTER); }
@@ -72,7 +72,7 @@ void draw_analog_linear(cairo_t *cr, const LinearPanel *p, int width, int height
   char text[80];
   if(p->sample.state==TIMEOUT) snprintf(text,sizeof text,"STALE");
   else if(!isfinite(p->sample.value)) snprintf(text,sizeof text,"--");
-  else snprintf(text,sizeof text,p->output_format,p->sample.value);
+  else snprintf(text,sizeof text,p->output_format,convert_units(p->sample.value, p->units));
   theme_font(cr,&p->base,31,true); cairo_text_extents(cr,text,&e);
   if(e.width>94) theme_font(cr,&p->base,31*94/e.width,true);
   set_rgba(cr,vfd_color(&p->base,p->sample.color,p->sample.state),1); draw_text(cr,w/2,cy,text,TEXT_CENTER);

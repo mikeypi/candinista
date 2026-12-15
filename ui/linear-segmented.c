@@ -21,7 +21,7 @@ static void draw_vertical_content(cairo_t *cr, const LinearPanel *p,
   double x = (w - 200.0) / 2.0 + 15.0;
   double top = 60.0, bottom = h - 115.0;
   double step = (bottom - top) / p->bargraph_segment_count;
-  int color = vfd ? vfd_color(&p->base, p->sample.color, p->sample.state) : p->sample.color;
+  unsigned int color = vfd ? vfd_color(&p->base, p->sample.color, p->sample.state) : (unsigned int)p->sample.color;
   cairo_scale(cr, scale, scale);
   cairo_set_line_width(cr, 2.0);
   set_rgba(cr, color, 1.0);
@@ -50,12 +50,12 @@ static void draw_vertical_content(cairo_t *cr, const LinearPanel *p,
     cairo_stroke(cr);
     if (vfd) {
       char text[32];
-      snprintf(text, sizeof text, "%.4g", ticks[i]);
+      snprintf(text, sizeof text, "%.4g", convert_units(ticks[i], p->units));
       set_label_font(cr, 15);
       draw_text(cr, x+82, y+5, text, TEXT_LEFT);
     } else
       draw_scale_value(cr, x + 165, y + 8,
-                       p->min + fraction * (p->max - p->min), 4, color);
+                       convert_units(p->min + fraction * (p->max - p->min), p->units), 4, color);
   }
   const double label_size = vfd ? 18.0 : DEFAULT_LABEL_FONT_SIZE;
   if (vfd) set_rgba(cr, color, 0.75);
@@ -68,7 +68,7 @@ static void draw_vertical_content(cairo_t *cr, const LinearPanel *p,
   cairo_text_extents(cr, label, &ext);
   draw_ink_aligned_text(cr, (w - ext.width) / 2.0, 38.0, label, false);
   g_free(label);
-  draw_formatted_value(cr, w / 2.0, h - 45.0, p->sample.value,
+  draw_formatted_value(cr, w / 2.0, h - 45.0, convert_units(p->sample.value, p->units),
                        p->output_format, 48.0, VALUE_STANDARD, color, true, !vfd);
   draw_units(cr, w - 20.0, h - 12.0, p->units, color);
 }
@@ -81,7 +81,7 @@ void draw_segmented_linear(cairo_t *cr, const LinearPanel *rp, int width, int he
   }
   int i;
   double value = rp->sample.value;
-  int foreground_color = vfd ? vfd_color(&rp->base, rp->sample.color, rp->sample.state) : rp->sample.color;
+  unsigned int foreground_color = vfd ? vfd_color(&rp->base, rp->sample.color, rp->sample.state) : (unsigned int)rp->sample.color;
   /* Keep fonts and strokes uniform, but let the bargraph use the width. */
   double scale = fmin(width / 340.0, height / 300.0);
   double logical_width = width / scale;
@@ -122,7 +122,7 @@ void draw_segmented_linear(cairo_t *cr, const LinearPanel *rp, int width, int he
       double x = 20 + f * (logical_width - 40);
       double y = 79 + extra_y * 0.10;
       char tick[32];
-      snprintf(tick, sizeof tick, "%.4g", ticks[j]);
+      snprintf(tick, sizeof tick, "%.4g", convert_units(ticks[j], rp->units));
       set_rgba(cr, foreground_color, 0.75);
       cairo_move_to(cr, x, y);
       cairo_line_to(cr, x, y+5);
@@ -153,6 +153,6 @@ void draw_segmented_linear(cairo_t *cr, const LinearPanel *rp, int width, int he
   cairo_restore(cr);
 
   draw_formatted_value(cr, logical_width / 2.0, 200.0 + extra_y * 0.60,
-                       value, rp->output_format, DEFAULT_VALUE_FONT_SIZE,
+                       convert_units(value, rp->units), rp->output_format, DEFAULT_VALUE_FONT_SIZE,
                        VALUE_STANDARD, foreground_color, true, !vfd);
 }
