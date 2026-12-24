@@ -110,14 +110,9 @@ static void print_sparse_record(struct can_frame *p1, struct can_frame *p2,
 static gint64 log_interval_us(const struct can_frame *frame) {
   uint32_t id = frame->can_id &
       ((frame->can_id & CAN_EFF_FLAG) ? CAN_EFF_MASK : CAN_SFF_MASK);
-  unsigned int ms = cfg->logging_default_interval_ms;
-  for (unsigned int i = 0; i < cfg->logging_frame_count; ++i) {
-    if (cfg->logging_frames[i].can_id == id) {
-      ms = cfg->logging_frames[i].interval_ms;
-      break;
-    }
-  }
-  return (gint64)ms * G_TIME_SPAN_MILLISECOND;
+  return logging_policy_interval_us(id, logging_full_capture,
+      cfg->logging_default_disabled, cfg->logging_default_interval_ms,
+      cfg->logging_frames, cfg->logging_frame_count);
 }
 
 static gint64 *log_stream_timestamp(const struct can_frame *frame) {
@@ -163,14 +158,19 @@ void log_data(struct can_frame *p1) {
   struct timeval current_time;
   gboolean new_file = FALSE;
 
-  /* Preserve call-based rotation, but defer it until an eligible frame.
-   * Rotation must not bypass the per-stream throttle.
+  /* Skip disabled IDs before touching the rotation counter or stream timers.
+   * Full capture (-D) bypasses the configured enable/interval policy. */
+  gint64 interval = log_interval_us(p1);
+  if (interval < 0)
+    return;
+
+  /* Preserve call-based rotation for enabled streams, but defer it until
+   * an eligible frame. Rotation must not bypass the per-stream throttle.
    */
   if (fp && call_count < 100000)
     call_count++;
 
   gint64 now = g_get_monotonic_time();
-  gint64 interval = logging_full_capture ? 0 : log_interval_us(p1);
   gint64 *last = interval ? log_stream_timestamp(p1) : NULL;
   if (last && *last >= 0 && now - *last < interval)
     return;

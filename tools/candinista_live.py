@@ -46,8 +46,8 @@ class LiveCAN:
                 raise
             now = self.clock()
             session = dict(token=secrets.token_urlsafe(18), interface=interface,
-                           rules=rules, frames={}, mux={}, previous={},
-                           previous_at=now, touched=now, stop=threading.Event(),
+                           rules=rules, frames={}, mux={}, previous={}, mux_previous={},
+                           started_at=now, previous_at=now, touched=now, stop=threading.Event(),
                            error=None, ignored=0, overflow=0, sock=sock)
             self.session = session
             thread = threading.Thread(target=self._receive, args=(session,), daemon=True)
@@ -95,12 +95,35 @@ class LiveCAN:
             now = self.clock()
             previous = s["frames"].get(key)
             b = list(payload[:length])
+            # Each byte stores [samples, min, max, changes, varying mask, last].
+            # A missing byte (shorter DLC) is not a sample or a zero. Compare
+            # the next occurrence against the last observed value at that offset.
+            stats = previous["byte_stats"] if previous else []
+            for i, value in enumerate(b):
+                if i == len(stats):
+                    stats.append([1, value, value, 0, 0, value])
+                else:
+                    st = stats[i]
+                    st[0] += 1
+                    if value < st[1]:
+                        st[1] = value
+                    if value > st[2]:
+                        st[2] = value
+                    if value != st[5]:
+                        st[3] += 1
+                        st[4] |= value ^ st[5]
+                        st[5] = value
             s["frames"][key] = dict(id=can_id, extended=extended, bytes=b,
-                                   count=(previous["count"] if previous else 0) + 1, at=now)
+                                   count=(previous["count"] if previous else 0) + 1,
+                                   at=now, byte_stats=stats)
             for offset, value in s["rules"].get(can_id, ()):
                 if offset < length and b[offset] == value:
-                    s["mux"][(can_id, extended, offset, value)] = dict(
-                        id=can_id, extended=extended, offset=offset, value=value, bytes=b, at=now)
+                    mux_key = (can_id, extended, offset, value)
+                    previous_mux = s["mux"].get(mux_key)
+                    s["mux"][mux_key] = dict(
+                        id=can_id, extended=extended, offset=offset, value=value,
+                        bytes=b, count=(previous_mux["count"] if previous_mux else 0) + 1,
+                        at=now)
 
     def _get(self, token):
         s = self.session
@@ -119,15 +142,23 @@ class LiveCAN:
             frames = []
             for key, entry in s["frames"].items():
                 row = {k: v for k, v in entry.items() if k != "at"}
+                # Freeze compact public statistics under the lock. The receive
+                # thread can update its private arrays as soon as we return.
+                row["byte_stats"] = [st[:5] for st in entry["byte_stats"]]
                 row["age_ms"] = max(0, (now - entry["at"]) * 1000)
                 row["hz"] = (entry["count"] - s["previous"].get(key, 0)) / interval
                 frames.append(row)
             s["previous"] = {key: v["count"] for key, v in s["frames"].items()}
             s["previous_at"] = now
-            mux = [{**{k: v for k, v in entry.items() if k != "at"},
-                    "age_ms": max(0, (now - entry["at"]) * 1000)}
-                   for entry in s["mux"].values()]
+            mux = []
+            for key, entry in s["mux"].items():
+                row = {k: v for k, v in entry.items() if k != "at"}
+                row["age_ms"] = max(0, (now - entry["at"]) * 1000)
+                row["hz"] = (entry["count"] - s["mux_previous"].get(key, 0)) / interval
+                mux.append(row)
+            s["mux_previous"] = {key: v["count"] for key, v in s["mux"].items()}
             return dict(interface=s["interface"], frames=frames, mux=mux,
+                        elapsed_ms=max(0, (now - s["started_at"]) * 1000),
                         ignored=s["ignored"], overflow=s["overflow"])
 
     def stop(self, token):

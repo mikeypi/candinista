@@ -103,9 +103,12 @@ target_link_libraries(candinista
 # Headless core regression tests (no display or CAN interface required).
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(test_logging_policy tests/test_logging_policy.c)
+    target_include_directories(test_logging_policy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
+    add_test(NAME logging_policy COMMAND test_logging_policy)
     add_executable(test_core tests/test_core.c)
     target_link_libraries(test_core PRIVATE candinsta_shared)
-    foreach(case raw_limits sensor interpolation registers mask can_frame)
+    foreach(case raw_limits sensor interpolation registers mask can_frame logging_yaml)
         add_test(NAME core_${case} COMMAND test_core -p /core/${case})
     endforeach()
 endif()

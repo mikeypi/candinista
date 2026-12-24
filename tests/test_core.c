@@ -1,4 +1,5 @@
 #include <glib.h>
+#include <glib/gstdio.h>
 #include <math.h>
 #include "can-decode.h"
 #include "sensor.h"
@@ -226,6 +227,97 @@ static void test_can_frame(void) {
     g_hash_table_destroy(config.sensor_hash_table);
 }
 
+static void test_logging_yaml(void) {
+    GError *error = NULL;
+    gchar *directory = g_dir_make_tmp("candinista-logging-XXXXXX", &error);
+    g_assert_no_error(error);
+    g_assert_nonnull(directory);
+    gchar *path = g_build_filename(directory, "config.yaml", NULL);
+    gchar *saved = g_build_filename(directory, "saved.yaml", NULL);
+    const char *sensor =
+        "sensors:\n"
+        "- name: Test sensor\n"
+        "  can_id: 0x123\n"
+        "  can_data_offset: 0\n"
+        "  can_data_width: 1\n"
+        "  register: TEST_SENSOR\n"
+        "panels: []\n";
+    const char *old_logging =
+        "logging:\n"
+        "  default_interval_ms: 100\n"
+        "  frames:\n"
+        "  - can_id: 0x123\n"
+        "    interval_ms: 20\n";
+    const char *new_logging =
+        "logging:\n"
+        "  default_enabled: false\n"
+        "  default_interval_ms: 100\n"
+        "  frames:\n"
+        "  - can_id: 0x123\n"
+        "    interval_ms: 20\n"
+        "  - can_id: 0x456\n"
+        "    interval_ms: 0\n"
+        "    enabled: false\n"
+        "  - can_id: 0x789\n"
+        "    interval_ms: 50\n"
+        "    enabled: true\n";
+    gchar *yaml = g_strconcat(old_logging, sensor, NULL);
+    g_assert_true(g_file_set_contents(path, yaml, -1, &error));
+    g_assert_no_error(error);
+    g_free(yaml);
+    Configuration *config = configuration_load(path);
+    g_assert_nonnull(config);
+    g_assert_false(config->logging_default_disabled);
+    g_assert_cmpuint(config->logging_default_interval_ms, ==, 100);
+    g_assert_cmpuint(config->logging_frame_count, ==, 1);
+    g_assert_false(config->logging_frames[0].disabled);
+    configuration_free(config);
+
+    yaml = g_strconcat(new_logging, sensor, NULL);
+    g_assert_true(g_file_set_contents(path, yaml, -1, &error));
+    g_assert_no_error(error);
+    g_free(yaml);
+    config = configuration_load(path);
+    g_assert_nonnull(config);
+    g_assert_true(config->logging_default_disabled);
+    g_assert_cmpuint(config->logging_frame_count, ==, 3);
+    g_assert_false(config->logging_frames[0].disabled);
+    g_assert_true(config->logging_frames[1].disabled);
+    g_assert_cmpuint(config->logging_frames[1].interval_ms, ==, 0);
+    g_assert_false(config->logging_frames[2].disabled);
+    FILE *fp = fopen(saved, "w");
+    g_assert_nonnull(fp);
+    g_assert_true(configuration_save(fp, config));
+    g_assert_cmpint(fclose(fp), ==, 0);
+    configuration_free(config);
+    config = configuration_load(saved);
+    g_assert_nonnull(config);
+    g_assert_true(config->logging_default_disabled);
+    g_assert_cmpuint(config->logging_frame_count, ==, 3);
+    g_assert_false(config->logging_frames[0].disabled);
+    g_assert_true(config->logging_frames[1].disabled);
+    g_assert_false(config->logging_frames[2].disabled);
+    configuration_free(config);
+
+    yaml = g_strconcat("logging:\n  default_enabled: maybe\n", sensor, NULL);
+    g_assert_true(g_file_set_contents(path, yaml, -1, &error));
+    g_assert_no_error(error);
+    g_free(yaml);
+    g_assert_null(configuration_load(path));
+    yaml = g_strconcat("logging:\n  frames:\n  - can_id: 123"
+                       "\n    interval_ms: 0\n    enabled: maybe\n", sensor, NULL);
+    g_assert_true(g_file_set_contents(path, yaml, -1, &error));
+    g_assert_no_error(error);
+    g_free(yaml);
+    g_assert_null(configuration_load(path));
+    g_remove(path);
+    g_remove(saved);
+    g_rmdir(directory);
+    g_free(path);
+    g_free(saved);
+    g_free(directory);
+}
+
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/core/raw_limits", test_raw_limits);
@@ -234,5 +326,6 @@ int main(int argc, char **argv) {
     g_test_add_func("/core/registers", test_registers);
     g_test_add_func("/core/mask", test_mask);
     g_test_add_func("/core/can_frame", test_can_frame);
+    g_test_add_func("/core/logging_yaml", test_logging_yaml);
     return g_test_run();
 }

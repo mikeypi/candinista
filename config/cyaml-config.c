@@ -78,12 +78,12 @@ typedef struct {
 } PanelYaml;
 
 typedef struct {
-  char *can_id;
+  char *can_id, *enabled;
   unsigned int interval_ms;
 } LoggingFrameYaml;
 
 typedef struct {
-  char *default_interval_ms;
+  char *default_interval_ms, *default_enabled;
   LoggingFrameYaml *frames;
   unsigned int frames_count;
 } LoggingYaml;
@@ -167,6 +167,7 @@ static const cyaml_schema_value_t panel_value = {
 static const cyaml_schema_field_t logging_frame_fields[] = {
   CYAML_FIELD_STRING_PTR("can_id", CYAML_FLAG_POINTER, LoggingFrameYaml, can_id, 1, 32),
   CYAML_FIELD_UINT("interval_ms", CYAML_FLAG_DEFAULT, LoggingFrameYaml, interval_ms),
+  CYAML_FIELD_STRING_PTR("enabled", OPT, LoggingFrameYaml, enabled, 1, 5),
   CYAML_FIELD_END
 };
 static const cyaml_schema_value_t logging_frame_value = {
@@ -174,6 +175,7 @@ static const cyaml_schema_value_t logging_frame_value = {
 };
 static const cyaml_schema_field_t logging_fields[] = {
   CYAML_FIELD_STRING_PTR("default_interval_ms", OPT, LoggingYaml, default_interval_ms, 1, 32),
+  CYAML_FIELD_STRING_PTR("default_enabled", OPT, LoggingYaml, default_enabled, 1, 5),
   CYAML_FIELD_SEQUENCE("frames", OPT, LoggingYaml, frames, &logging_frame_value, 0, INT_MAX),
   CYAML_FIELD_END
 };
@@ -191,6 +193,19 @@ static const cyaml_schema_value_t root_schema = {
 static const cyaml_config_t cyaml_config = {
   .log_fn = cyaml_log, .mem_fn = cyaml_mem, .log_level = CYAML_LOG_WARNING,
 };
+
+/* Missing flags preserve the existing always-enabled logging policy. */
+static bool read_logging_disabled(const char *s, bool *disabled) {
+  if (!s || !g_ascii_strcasecmp(s, "true")) {
+    *disabled = false;
+    return true;
+  }
+  if (!g_ascii_strcasecmp(s, "false")) {
+    *disabled = true;
+    return true;
+  }
+  return false;
+}
 
 static bool read_double(const char *s, double fallback, double *out) {
   if (!s) { *out = fallback; return true; }
@@ -599,6 +614,10 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   cfg -> logging_default_interval_ms = DEFAULT_LOG_INTERVAL_MS;
   {
     const LoggingYaml *log = &root -> logging;
+    if (!read_logging_disabled(log -> default_enabled, &cfg -> logging_default_disabled)) {
+      fprintf(stderr, "%s: invalid logging default_enabled (expected true or false)\n", path);
+      goto cleanup;
+    }
     if (log -> default_interval_ms) {
       const char *s = log -> default_interval_ms;
       char *end;
@@ -629,7 +648,15 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
           goto cleanup;
         }
       }
-      cfg -> logging_frames[i] = (LoggingFrame){(uint32_t)id, log -> frames[i].interval_ms};
+      bool disabled;
+      if (!read_logging_disabled(log -> frames[i].enabled, &disabled)) {
+        fprintf(stderr, "%s: invalid logging enabled for CAN ID %s (expected true or false)\n", path, s);
+        goto cleanup;
+      }
+      cfg -> logging_frames[i] = (LoggingFrame){
+        .can_id = (uint32_t)id, .interval_ms = log -> frames[i].interval_ms,
+        .disabled = disabled
+      };
     }
     cfg -> logging_frame_count = log -> frames_count;
   }
@@ -861,6 +888,7 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
   char (*logging_ids)[32] = NULL;
   g_snprintf(default_interval, sizeof default_interval, "%u", cfg -> logging_default_interval_ms);
   root.logging.default_interval_ms = default_interval;
+  root.logging.default_enabled = cfg -> logging_default_disabled ? "false" : NULL;
   root.logging.frames_count = cfg -> logging_frame_count;
   root.sensors_count = (unsigned int)cfg -> sensor_count;
   root.panels_count = (unsigned int)cfg -> panel_count;
@@ -885,6 +913,7 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
       g_snprintf(logging_ids[i], sizeof logging_ids[i], "0x%x", cfg -> logging_frames[i].can_id);
       root.logging.frames[i].can_id = logging_ids[i];
       root.logging.frames[i].interval_ms = cfg -> logging_frames[i].interval_ms;
+      root.logging.frames[i].enabled = cfg -> logging_frames[i].disabled ? "false" : NULL;
     }
   }
   char *symbols[RLAST - RZERO] = {0};

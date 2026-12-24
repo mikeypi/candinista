@@ -3,11 +3,7 @@
 
 #include "panel.h"
 #include "sensor.h"
-
-typedef struct {
-  uint32_t can_id;
-  unsigned int interval_ms;
-} LoggingFrame;
+#include "logging-policy.h"
 
 #define DEFAULT_LOG_INTERVAL_MS 100u
 
@@ -21,6 +17,7 @@ typedef struct {
   int panel_count;
   GHashTable *sensor_hash_table;
   unsigned int logging_default_interval_ms;
+  bool logging_default_disabled;
   LoggingFrame *logging_frames;
   unsigned int logging_frame_count;
 } Configuration;
