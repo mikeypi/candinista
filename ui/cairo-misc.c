@@ -208,17 +208,11 @@ bool cairo_scale_to_fit(cairo_t *cr, double width, double height,
   return true;
 }
 
-unsigned int vfd_color(const Panel *p, unsigned int color, register_state state) {
-  const ThemeStyle *style = &theme_get(p->theme)->style;
-  if (state == TIMEOUT) return color;
-  if (style->override_foreground && color == (unsigned int)p->foreground_color)
-    return style->foreground;
-  if (style->override_warning && color == 0xff0000)
-    return style->warning;
-  return color;
+unsigned int theme_foreground(const Panel *p) {
+  return panel_theme_rgb(p, COLOR_FOREGROUND);
 }
 
-void draw_vfd_segment(cairo_t *cr, double x, double y, double w, double h,
+void draw_vfd_segment(cairo_t *cr, const Panel *p, double x, double y, double w, double h,
                       unsigned int color, bool active, double glow) {
   if (w <= 0 || h <= 0) return;
   if (active && glow > 0) {
@@ -228,7 +222,7 @@ void draw_vfd_segment(cairo_t *cr, double x, double y, double w, double h,
       cairo_fill(cr);
     }
   }
-  set_rgba(cr, active ? color : VFD_INACTIVE, active ? 1.0 : VFD_INACTIVE_ALPHA);
+  set_rgba(cr, active ? color : panel_theme_rgb(p, COLOR_INACTIVE), active ? 1.0 : VFD_INACTIVE_ALPHA);
   cairo_rectangle(cr, x, y, w, h);
   cairo_fill(cr);
 }
@@ -260,20 +254,10 @@ void draw_vfd_units(cairo_t *cr, double x, double y, unit_type units, unsigned i
   cairo_restore(cr);
 }
 
-static bool is_styled_gauge(const Panel *p) {
-  return (p->type == RADIAL_PRESSURE_PANEL || p->type == RADIAL_TEMPERATURE_PANEL ||
-       p->type == LINEAR_PRESSURE_PANEL || p->type == LINEAR_TEMPERATURE_PANEL ||
-       p->type == VERTICAL_LINEAR_PRESSURE_PANEL || p->type == VERTICAL_LINEAR_TEMPERATURE_PANEL ||
-       p->type == TEXT_PANEL || p->type == GPS_PANEL || p->type == GPS_DRIVING_PANEL || p->type == TPMS_PANEL);
-}
-
 void draw_panel_background(cairo_t *cr, const Panel *p, int width, int height) {
   (void)width;
   (void)height;
-  const ThemeStyle *style = &theme_get(p->theme)->style;
-  bool use_style = style->override_background &&
-      (!style->gauge_only_background || is_styled_gauge(p));
-  set_rgba(cr, use_style ? style->background : (unsigned int)p->background_color, 1.0);
+  set_rgba(cr, panel_theme_rgb(p, COLOR_BACKGROUND), 1.0);
   cairo_paint(cr);
 }
 
@@ -282,9 +266,7 @@ void draw_panel_border(cairo_t *cr, const Panel *p, int width, int height) {
   if (style->suppress_border || !p->border || width <= 10 || height <= 10)
     return;
   cairo_set_line_width(cr, 1.0);
-  bool use_style = style->override_border &&
-      (!style->gauge_only_background || is_styled_gauge(p));
-  set_rgba(cr, use_style ? style->border : (unsigned int)p->foreground_color, 1.0);
+  set_rgba(cr, panel_theme_rgb(p, COLOR_BORDER), 1.0);
   rounded_rectangle(cr, 5.0, 5.0, height - 10, width - 10, 5.0);
   cairo_stroke(cr);
 }
@@ -324,16 +306,34 @@ void theme_font(cairo_t *cr, const Panel *p, double size, bool numeric) {
                          numeric ? style->value_weight : CAIRO_FONT_WEIGHT_NORMAL);
   cairo_set_font_size(cr, size);
 }
-void analog_face(cairo_t *cr, double w, double h) {
-  set_rgba(cr, ANALOG_BEZEL, 1); rounded_rectangle(cr, 5, 5, h-10, w-10, 8); cairo_fill(cr);
-  set_rgba(cr, ANALOG_FACE, 1); rounded_rectangle(cr, 8, 8, h-16, w-16, 6); cairo_fill(cr);
+void analog_face(cairo_t *cr, const Panel *p, double w, double h) {
+  set_rgba(cr, panel_theme_rgb(p, COLOR_BORDER), 1); rounded_rectangle(cr, 5, 5, h-10, w-10, 8); cairo_fill(cr);
+  set_rgba(cr, panel_theme_rgb(p, COLOR_BACKGROUND), 1); rounded_rectangle(cr, 8, 8, h-16, w-16, 6); cairo_fill(cr);
+}
+
+/* A perimeter cue makes threshold warnings distinguishable even when a red
+ * palette is selected. It is independent of the optional decorative border. */
+void draw_palette_warning(cairo_t *cr, const Panel *p, ColorRole role, int width, int height) {
+  if ((role != COLOR_LOW_WARNING && role != COLOR_HIGH_WARNING)
+      || width <= 8 || height <= 8) return;
+  cairo_save(cr);
+  set_rgba(cr, panel_theme_rgb(p, role), 1);
+  cairo_set_line_width(cr, 3);
+  if (role == COLOR_LOW_WARNING) {
+    const double dashes[] = {6, 4};
+    cairo_set_dash(cr, dashes, 2, 0);
+  }
+  cairo_new_path(cr);
+  cairo_rectangle(cr, 3, 3, width-6, height-6);
+  cairo_stroke(cr);
+  cairo_restore(cr);
 }
 
 void draw_unavailable_sample(cairo_t *cr, const Panel *p, const char *label,
                              int width, int height, register_state state) {
   if (state != INVALID && state != TIMEOUT) return;
   double size = fmin(width, height);
-  set_rgba(cr, p->foreground_color, 1);
+  set_rgba(cr, panel_theme_rgb(p, COLOR_UNAVAILABLE), 1);
   theme_font(cr, p, size * 0.10, false);
   draw_text(cr, width / 2.0, height * 0.25, label, TEXT_CENTER);
   theme_font(cr, p, size * 0.22, true);

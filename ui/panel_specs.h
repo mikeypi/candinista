@@ -80,7 +80,6 @@ typedef struct {
   PanelRevision groups[5];
   char local_time[80];
   char utc_time[16];
-  int time_color;
   bool time_available;
 } GPSPanel;
 
@@ -92,7 +91,7 @@ typedef struct {
   double leak;
   bool leak_available;
   register_state state;
-  int color;
+  ColorRole color_role;
   bool available;
 } TPMSSample;
 

@@ -12,6 +12,90 @@ km/h for speed and meters for altitude. Convert existing display-unit
 thresholds and ranges before using older configurations. Pressure remains
 in bar to match existing sensor calibration and TPMS conversion.
 
+### Global appearance
+
+A gauge's renderer is selected independently of its color palette. In YAML,
+for example:
+
+```yaml
+style: japanese_vfd
+theme: amber
+```
+
+Available styles are `classic`, `japanese_vfd` and `analog_1970s`.
+Available palettes are `amber`, `green`, `red`, `white`, `ice_blue`,
+`teal` (the original VFD colors) and `ivory` (the original analog colors).
+A palette without a style defaults to `classic`.
+
+Existing files using a style name in `theme` remain loadable. If no named
+palette is specified, the defaults are classic → amber, japanese_vfd →
+teal, and analog_1970s → ivory. Do not combine a style name in `theme`
+with the new `style` key. Per-panel RGB fields are accepted on input but
+ignored; there are no per-panel color overrides. Native YAML export
+(`candinista -p`) writes the appearance settings and omits all legacy color fields.
+The configurator also offers an undoable **Migrate appearance settings**
+action in General. This changes the old appearance keys, not the sensors,
+panel layout or warning thresholds. Review the updated appearance before
+replacing your original file.
+
+The palette applies to every panel and layer, including normal values,
+backgrounds, scale details, inactive segments and warning colors. Scalar
+gauges show a dashed perimeter for a low warning and a solid perimeter
+for a high warning; a TPMS leak uses the critical color.
+
+The optional global `background_blend` (0–1, default 1) blends the
+resolved gauge backgrounds with pure black. It works with every style.
+It does not change foregrounds, inactive segments, bezels, warning colors
+or independent VFD segment `glow` (0–1, default 0.15). For crisp amber on black:
+
+```yaml
+style: japanese_vfd
+theme: amber
+background_blend: 0
+glow: 0
+```
+
+### Per-style appearance profiles
+
+To associate separate palettes, background blending and glow with each
+renderer, use a `styles` mapping. Top-level `style` selects the startup
+renderer:
+
+```yaml
+style: japanese_vfd
+styles:
+  japanese_vfd:
+    theme: teal
+    background_blend: 1.0
+    glow: 0.15
+  analog_1970s:
+    theme: ivory
+    background_blend: 0.0
+    glow: 0.0
+  classic:
+    theme: amber
+    background_blend: 0.0
+    glow: 0.0
+```
+
+F1 selects classic, F2 selects japanese_vfd, F3 selects analog_1970s and
+F4 cycles; the complete profile changes for all panels, including hidden
+layers. The selected style is not written back to the YAML at runtime.
+
+Flat files (or empty style mappings) retain their previous behavior:
+one shared palette, blend and glow. In a nonempty profile mapping, a
+missing field inherits its top-level setting. Without an explicit
+top-level palette, omitted profile palettes default to amber (classic),
+teal (japanese_vfd) or ivory (analog_1970s); default blend is 1 and default
+glow is 0.15. Profile theme names must be palettes, not renderer names.
+Native YAML export expands profiles to explicit resolved settings.
+
+In the configurator, General → **Configure styles separately** converts
+the shared settings to three independently editable profiles without
+altering their initial appearance. Choose a startup style separately.
+Preview's style selector lets you compare the profiles without modifying
+the YAML; gauge geometry remains a browser approximation.
+
 ## Configurator v1.1
 
 The browser configurator edits Candinista YAML, inspects live and recorded

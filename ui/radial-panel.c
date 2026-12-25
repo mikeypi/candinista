@@ -39,6 +39,7 @@ void draw_radial_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
 
   theme_get(rp->base.theme)->draw_radial(cr, rp);
   cairo_restore(cr);
+  draw_palette_warning(cr, &rp->base, rp->sample.color_role, width, height);
 }
 
 static bool radial_finalize(Panel *p) {

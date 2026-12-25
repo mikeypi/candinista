@@ -1,4 +1,21 @@
-theme: japanese_vfd
+style: japanese_vfd
+
+styles:
+  japanese_vfd:
+    theme: teal
+    background_blend: 1.0
+    glow: 0.15
+
+  analog_1970s:
+    theme: ivory
+    background_blend: 0.0
+    glow: 0.0
+
+  classic:
+    theme: amber
+    background_blend: 0.0
+    glow: 0.0
+
 logging:
   default_interval_ms: 100
   frames:

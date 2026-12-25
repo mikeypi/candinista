@@ -5,14 +5,11 @@
 #include <stdio.h>
 
 void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) {
-  const bool analog = rp->base.theme == DISPLAY_ANALOG_1970S;
-  const bool vfd = rp->base.theme == DISPLAY_JAPANESE_VFD;
-  const unsigned int foreground = vfd_color(&rp->base, rp->base.foreground_color, VALID);
-  const unsigned int body = analog ? ANALOG_CAR_BODY : vfd ? VFD_INACTIVE : foreground;
-  const unsigned int outline = analog ? ANALOG_CAR_OUTLINE : foreground;
-  const unsigned int detail = analog ? ANALOG_DETAIL_OUTLINE : foreground;
-  const unsigned int background = analog ? ANALOG_BACKGROUND : vfd ? VFD_BACKGROUND : (unsigned int)rp->base.background_color;
-  const unsigned int warning = analog ? ANALOG_TIRE_WARNING_OUTLINE : vfd ? VFD_WARNING : 0xff0000u;
+  const Panel *p = &rp->base;
+  const unsigned int body = panel_theme_rgb(p, COLOR_INACTIVE);
+  const unsigned int outline = panel_theme_rgb(p, COLOR_FOREGROUND);
+  const unsigned int detail = panel_theme_rgb(p, COLOR_SECONDARY);
+  const unsigned int background = panel_theme_rgb(p, COLOR_BACKGROUND);
   cairo_save(cr);
   cairo_translate(cr,w/2,h/2);
   double scale = MIN(w*0.26/(82*1.15),h*0.72/170);
@@ -33,8 +30,7 @@ void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) {
   cairo_curve_to(cr,33,-48,33,-65,28,-75);
   cairo_curve_to(cr,24,-81,12,-83,0,-83);
   cairo_close_path(cr);
-  /* Clip tires to the exterior of the silhouette, including in Classic
-   * where the body fill is translucent. Draw the body outline afterward. */
+  /* Clip tires to the exterior of the silhouette, to prevent them from overlapping the body. Draw the body outline afterward. */
   cairo_path_t *body_path = cairo_copy_path(cr);
   cairo_save(cr);
   cairo_rectangle(cr,-50,-90,100,180);
@@ -44,19 +40,22 @@ void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) {
   cairo_set_line_width(cr,1.5);
   for (int i=0;i<4;i++) {
     const TPMSSample *sample = &rp->samples[i];
-    bool warn = sample->available && (sample->state == TIMEOUT ||
-        sample->color != rp->base.foreground_color ||
-        (sample->leak_available && sample->leak == 1));
+    bool leak = sample->available && sample->leak_available && sample->leak == 1;
     /* Extend inward beneath the body; the exterior clip hides the inner edge. */
     rounded_rectangle(cr,i%2 ? 25 : -41,i<2 ? -58 : 38,24,16,2);
-    set_rgba(cr,warn ? (analog ? ANALOG_TIRE_WARNING_FILL : warning) : (analog ? ANALOG_TIRE_FILL : background),1); cairo_fill_preserve(cr);
-    set_rgba(cr,warn ? warning : sample->available ? detail : (analog ? ANALOG_TIRE_STALE_OUTLINE : detail), warn || sample->available || analog ? 1 : 0.35);
+    ColorRole role = leak ? COLOR_CRITICAL : !sample->available ? COLOR_UNAVAILABLE : sample->color_role;
+    bool alarm = role == COLOR_CRITICAL || role == COLOR_LOW_WARNING || role == COLOR_HIGH_WARNING;
+    unsigned int stroke = panel_theme_rgb(p, role == COLOR_FOREGROUND ? COLOR_SECONDARY : role);
+    set_rgba(cr, alarm ? stroke : background, alarm ? 0.5 : 1.0);
+    cairo_fill_preserve(cr);
+    set_rgba(cr, stroke, 1);
+    cairo_set_line_width(cr, alarm ? 2.5 : 1.5);
     cairo_stroke(cr);
   }
   cairo_restore(cr);
   cairo_append_path(cr,body_path);
   cairo_path_destroy(body_path);
-  set_rgba(cr,body,analog || vfd ? 1 : 0.18); cairo_fill_preserve(cr);
+  set_rgba(cr,body,1); cairo_fill_preserve(cr);
   set_rgba(cr,outline,1); cairo_stroke(cr);
 
   /* Swept windshield and rounded rear hatch glass. */
@@ -93,7 +92,7 @@ void draw_tpms_car(cairo_t *cr, double w, double h, const TPMSPanel *rp) {
     cairo_curve_to(cr,side*38,-31,side*39,-26,side*34,-20);
     cairo_line_to(cr,side*29,-20);
     cairo_close_path(cr);
-    set_rgba(cr,body,analog || vfd ? 1 : 0.18); cairo_fill_preserve(cr);
+    set_rgba(cr,body,1); cairo_fill_preserve(cr);
     set_rgba(cr,detail,1); cairo_stroke(cr);
   }
   cairo_move_to(cr,-27,72);
@@ -176,7 +175,7 @@ static void draw_tpms_sub_panel(cairo_t *cr, const TPMSPanel *rp,
   else snprintf(values[0], sizeof values[0], "---");
   if (isfinite(sample->temperature)) snprintf(values[1], sizeof values[1], "%.0f", sample->temperature);
   else snprintf(values[1], sizeof values[1], "---");
-  set_rgba(cr, vfd_color(&rp->base, sample->color, sample->state), 1.0);
+  set_rgba(cr, panel_theme_rgb(&rp->base, sample->color_role), 1.0);
   for (int i = 0; i < 2; i++) {
     cairo_text_extents_t value_ext, unit_ext;
     double size = i == 0 ? layout->pressure_size : DEFAULT_VALUE_FONT_SIZE - 30;
@@ -203,14 +202,19 @@ static void draw_tpms_sub_panel(cairo_t *cr, const TPMSPanel *rp,
   cairo_text_extents(cr, battery, &battery_ref);
   cairo_text_extents(cr, status, &status_ref);
   double left = -(battery_ref.width + status_ref.width + separator_ext.width + 2*gap)/2;
-  const bool normal = sample->state == VALID && sample->color == rp->base.foreground_color && sample->leak_available && sample->leak == 0;
+  const bool normal = sample->state == VALID &&
+      sample->color_role == COLOR_FOREGROUND &&
+      sample->leak_available && sample->leak == 0;
   const double footer_alpha = normal ? 0.65 : 1.0;
-  set_rgba(cr, vfd_color(&rp->base, sample->color, sample->state), footer_alpha);
+  set_rgba(cr, panel_theme_rgb(&rp->base, sample->color_role), footer_alpha);
   draw_ink_aligned_text(cr, left + battery_ref.width, layout->status_y, battery, true);
   left += battery_ref.width + gap;
   draw_ink_aligned_text(cr, left, layout->status_y, "|", false);
   left += separator_ext.width + gap;
-  set_rgba(cr, sample->leak_available && sample->leak == 1 ? (rp->base.theme == DISPLAY_JAPANESE_VFD ? VFD_WARNING : 0xff0000) : vfd_color(&rp->base, rp->base.foreground_color, VALID), footer_alpha);
+  bool leak = sample->leak_available && sample->leak == 1;
+  ColorRole status_role = leak ? COLOR_CRITICAL : !sample->leak_available ? COLOR_UNAVAILABLE : COLOR_FOREGROUND;
+  unsigned int status_color = panel_theme_rgb(&rp->base, status_role);
+  set_rgba(cr, status_color, footer_alpha);
   draw_ink_aligned_text(cr, left, layout->status_y, status, false);
   cairo_restore(cr);
 }

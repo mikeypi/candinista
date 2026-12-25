@@ -71,10 +71,8 @@ Panel *panel_create(panel_type type) {
   if (type == GPS_DRIVING_PANEL)
     ((GPSPanel *)p)->units = MPH;
   p->row_span = p->column_span = 1;
-  p->background_color = DEFAULT_BACKGROUND_RGB;
-  p->foreground_color = DEFAULT_FOREGROUND_RGB;
-  p->high_warn_color = DEFAULT_HIGH_WARN_RGB;
-  p->low_warn_color = DEFAULT_LOW_WARN_RGB;
+  p->color_theme = appearance_default_palette(p->theme);
+  p->background_blend = DEFAULT_BACKGROUND_BLEND;
   return p;
 }
 
@@ -88,20 +86,9 @@ void panel_destroy(Panel *p) {
   free(p);
 }
 
-int get_fg_color(const Panel *g, const double value) {
-  if ((g->high_warn == g->low_warn) || (isnan(value))) {
-    return (g->foreground_color);
-  }
-
-  if (value > g->high_warn) {
-    return (g->high_warn_color);
-  }
-
-  if (value < g->low_warn) {
-    return (g->low_warn_color);
-  }
-
-  return (g->foreground_color);
+ColorRole panel_value_role(const Panel *p, double value, register_state state) {
+  return state == VALID ? color_role_for_value(value, p->low_warn, p->high_warn)
+                        : COLOR_UNAVAILABLE;
 }
 
 /* Read a panel register and prepare its display value and color. */
@@ -115,12 +102,12 @@ bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
   switch (register_read(p->data_register_ids[index], &raw)) {
   case VALID:
     *value = convert_units(raw, units);
-    *foreground_color = get_fg_color(p, raw);
+    *foreground_color = (int)panel_theme_rgb(p, panel_value_role(p, raw, VALID));
     return true;
   case TIMEOUT:
     if (!isfinite(raw)) return false;
     *value = convert_units(raw, units);
-    *foreground_color = p->timeout_warn_color;
+    *foreground_color = (int)panel_theme_rgb(p, COLOR_UNAVAILABLE);
     return true;
   case STALE:
   default:
@@ -151,9 +138,9 @@ bool panel_update_value(const Panel *p, PanelValue *sample) {
   sample->revision = revision;
   sample->state = state;
   sample->available = (state == VALID || state == TIMEOUT) && isfinite(raw);
+  sample->color_role = sample->available ? panel_value_role(p, raw, state) : COLOR_UNAVAILABLE;
   if (sample->available) {
     sample->value = raw;
-    sample->color = state == TIMEOUT ? p->timeout_warn_color : get_fg_color(p, sample->value);
   }
   return true;
 }

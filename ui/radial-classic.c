@@ -11,7 +11,7 @@
 void draw_classic_radial(cairo_t *cr, const RadialPanel *rp) {
   const double center = RADIAL_LOGICAL_SIZE / 2.0;
   double value = rp->sample.value;
-  int foreground_color = rp->sample.color;
+  unsigned int foreground_color = panel_theme_rgb(&rp->base, rp->sample.color_role);
   set_rgba(cr, foreground_color, 1.0);
 
   /* gauge arc */
@@ -28,7 +28,8 @@ void draw_classic_radial(cairo_t *cr, const RadialPanel *rp) {
 
   for (int i = 0; i < rp->segment_count; i++) {
     if (angle < rp->arc_segments[i].arc_end_angle) {
-      set_rgba(cr, foreground_color, 0.14);
+      set_rgba(cr, panel_theme_rgb(&rp->base, COLOR_INACTIVE),
+               1.0);
     } else {
       set_rgba(cr, foreground_color, 1.0);
     }

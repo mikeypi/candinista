@@ -8,8 +8,7 @@
 void draw_vfd_radial(cairo_t *cr, const RadialPanel *rp) {
   const double center = RADIAL_LOGICAL_SIZE / 2.0;
   double value = rp->sample.value;
-  int foreground_color = rp->sample.color;
-  foreground_color = vfd_color(&rp->base, foreground_color, rp->sample.state);
+  unsigned int foreground_color = panel_theme_rgb(&rp->base, rp->sample.color_role);
   double t = rp->max > rp->min ? CLAMP((value - rp->min) / (rp->max - rp->min), 0.0, 1.0) : 0.0;
   if (!isfinite(t)) t = 0;
   /* Reserve the outer ring for scale labels, independent of the classic arc. */
@@ -23,7 +22,7 @@ void draw_vfd_radial(cairo_t *cr, const RadialPanel *rp) {
     cairo_translate(cr, center, center);
     cairo_rotate(cr, start + (i + 0.5) * step);
     const double length = (i + 1) % 5 == 0 ? 29.0 : 24.0;
-    draw_vfd_segment(cr, radius + 12 - length, -5.5, length, 11,
+    draw_vfd_segment(cr, &rp->base, radius + 12 - length, -5.5, length, 11,
                      foreground_color, t >= (i + 1.0) / rp->segment_count,
                      rp->base.glow);
     cairo_restore(cr);

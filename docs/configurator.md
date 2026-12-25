@@ -121,7 +121,7 @@ can still browse the allowed native directory.
 No configuration is loaded automatically. Use **Load**:
 
 - **New configuration…** creates an untitled in-memory configuration,
-  Classic theme and 100 ms default logging interval, with empty sensor
+  Classic style, amber theme and 100 ms default logging interval, with empty sensor
   and panel lists. It is an editing starting point, not a working
   vehicle dashboard.
 - **Configuration · Remote…** opens a picker for the Pi. The Default
@@ -175,8 +175,30 @@ Choose ranges and warnings using the actual sensor and vehicle
 specifications; the configurator does not infer them. Equal warning
 limits disable warnings.
 
-**General** edits top-level settings (including theme and glow); supported
-themes are classic, japanese_vfd and analog_1970s.
+**General** provides independent Startup gauge style and Color theme selectors.
+Styles are classic, japanese_vfd and analog_1970s; palettes are amber,
+green, red, white, ice_blue, teal and ivory. Preview uses the same
+palette colors as the native gauges. Legacy style names in `theme`
+default respectively to amber, teal and ivory. Individual panel color
+fields in old files are ignored, and new panels do not contain them.
+**Migrate appearance settings** normalizes legacy appearance keys and removes
+legacy panel colors in one undoable edit. Loading an old file does not
+automatically modify it.
+
+The General tab also exposes `background_blend` (0 = black, 1 = full tint,
+default 1). Reset removes the optional key. It controls background surfaces
+independently of the VFD segment `glow` in both preview and native rendering.
+
+**Configure styles separately** creates a `styles` mapping with independent
+settings for all three renderers. The conversion initially preserves the
+appearance of each renderer, so it is safe to undo or edit one profile at a
+time. In files already using profiles, General shows a palette, blend and glow
+for each renderer. Missing profile settings inherit explicit top-level values
+or their defaults; without a top-level palette the renderer-specific palette
+defaults are amber, teal and ivory. Empty style mappings keep the flat-file
+behavior. The startup style selector does not change the profile settings.
+**Preview style** in Preview selects a renderer and its profile temporarily
+without changing the configuration.
 
 ## 4. Define sensors and logging
 

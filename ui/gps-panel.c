@@ -74,7 +74,6 @@ static bool gps_update(Panel *p) {
                gps.tm_hour, gps.tm_min);
       time_t t = timegm(&gps);
       struct tm *local = localtime(&t);
-      rp->time_color = state == TIMEOUT ? p->timeout_warn_color : p->foreground_color;
       if (local)
         rp->time_available = strftime(rp->local_time, sizeof rp->local_time,
                                       "%d-%m-%Y  %H:%M:%S", local) != 0;
@@ -83,9 +82,8 @@ static bool gps_update(Panel *p) {
         PanelValue *sample = &rp->samples[starts[i] + j];
         sample->state = state == TIMEOUT ? TIMEOUT : isfinite(values[j]) ? VALID : INVALID;
         sample->value = values[j];
-        sample->color = state == TIMEOUT ? p->timeout_warn_color
-                                         : get_fg_color(p, values[j]);
         sample->available = isfinite(values[j]);
+        sample->color_role = panel_value_role(p, values[j], sample->state);
       }
     }
   }

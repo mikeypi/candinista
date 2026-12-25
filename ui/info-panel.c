@@ -84,7 +84,7 @@ void draw_info_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
     cairo_font_extents(cr, &font);
   }
 
-  set_rgba(cr, rp->base.foreground_color, 1.0);
+  set_rgba(cr, panel_theme_rgb(&rp->base, COLOR_FOREGROUND), 1.0);
   for (unsigned int i = 0; i < 3; i++) {
     const double y = margin_y + (i + 0.5) * row_height
                      + (font.ascent - font.descent) / 2.0;

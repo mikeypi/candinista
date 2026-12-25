@@ -9,13 +9,7 @@ typedef struct {
   const char *value_font;
   cairo_font_slant_t value_slant;
   cairo_font_weight_t value_weight;
-  bool override_background;
-  bool gauge_only_background;
   bool suppress_border;
-  bool override_border;
-  bool override_foreground;
-  bool override_warning;
-  unsigned int background, border, foreground, warning;
 } ThemeStyle;
 
 typedef struct ThemeVTable {

@@ -47,6 +47,7 @@ static bool tpms_update(Panel *p) {
       continue;
     changed = true;
     sample->available = false;
+    sample->color_role = COLOR_UNAVAILABLE;
     sample->state = state;
     sample->leak_available = false;
     if (state == STALE)
@@ -57,8 +58,8 @@ static bool tpms_update(Panel *p) {
     sample->battery_voltage = values[2];
     if (has_leak) sample->leak = values[3];
     sample->state = state == TIMEOUT ? TIMEOUT : VALID;
-    sample->color = state == TIMEOUT ? p->timeout_warn_color
-                                     : get_fg_color(p, sample->pressure);
+    /* Pressure is calibrated in bar; classify before display-unit conversion. */
+    sample->color_role = panel_value_role(p, values[0], sample->state);
     sample->available = true;
   }
   return changed;

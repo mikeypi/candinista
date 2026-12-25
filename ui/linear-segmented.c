@@ -21,7 +21,7 @@ static void draw_vertical_content(cairo_t *cr, const LinearPanel *p,
   double x = (w - 200.0) / 2.0 + 15.0;
   double top = 60.0, bottom = h - 115.0;
   double step = (bottom - top) / p->bargraph_segment_count;
-  unsigned int color = vfd ? vfd_color(&p->base, p->sample.color, p->sample.state) : (unsigned int)p->sample.color;
+  unsigned int color = panel_theme_rgb(&p->base, p->sample.color_role);
   cairo_scale(cr, scale, scale);
   cairo_set_line_width(cr, 2.0);
   set_rgba(cr, color, 1.0);
@@ -29,7 +29,7 @@ static void draw_vertical_content(cairo_t *cr, const LinearPanel *p,
     double y = bottom - (i + 1) * step + 2.0;
     double sh = step - 4.0;
     if (vfd) {
-      draw_vfd_segment(cr, x, y, 60, sh, color, p->sample.value > p->bargraph_segments[i].max, p->base.glow);
+      draw_vfd_segment(cr, &p->base, x, y, 60, sh, color, p->sample.value > p->bargraph_segments[i].max, p->base.glow);
       set_rgba(cr, color, 1.0);
       continue;
     }
@@ -37,8 +37,10 @@ static void draw_vertical_content(cairo_t *cr, const LinearPanel *p,
       cairo_rectangle(cr, x + 2, y + 2, 56, sh - 4);
       cairo_fill(cr);
     }
+    set_rgba(cr, panel_theme_rgb(&p->base, COLOR_INACTIVE), 1.0);
     cairo_rectangle(cr, x, y, 60, sh);
     cairo_stroke(cr);
+    set_rgba(cr, color, 1.0);
   }
   double ticks[8];
   int count = vfd ? vfd_ticks(p->min, p->max, ticks) : 5;
@@ -81,7 +83,7 @@ void draw_segmented_linear(cairo_t *cr, const LinearPanel *rp, int width, int he
   }
   int i;
   double value = rp->sample.value;
-  unsigned int foreground_color = vfd ? vfd_color(&rp->base, rp->sample.color, rp->sample.state) : (unsigned int)rp->sample.color;
+  unsigned int foreground_color = panel_theme_rgb(&rp->base, rp->sample.color_role);
   /* Keep fonts and strokes uniform, but let the bargraph use the width. */
   double scale = fmin(width / 340.0, height / 300.0);
   double logical_width = width / scale;
@@ -101,7 +103,7 @@ void draw_segmented_linear(cairo_t *cr, const LinearPanel *rp, int width, int he
     double h = segment->height;
 
     if (vfd) {
-      draw_vfd_segment(cr, x + 1, 25 + extra_y * 0.10, w - 3, 48,
+      draw_vfd_segment(cr, &rp->base, x + 1, 25 + extra_y * 0.10, w - 3, 48,
                        foreground_color, value > segment->max, rp->base.glow);
       set_rgba(cr, foreground_color, 1.0);
       continue;
@@ -110,8 +112,10 @@ void draw_segmented_linear(cairo_t *cr, const LinearPanel *rp, int width, int he
       cairo_rectangle(cr, x + 2, y + 2, w - 4, h - 4);
       cairo_fill(cr);
     }
+    set_rgba(cr, panel_theme_rgb(&rp->base, COLOR_INACTIVE), 1.0);
     cairo_rectangle(cr, x, y, w, h);
     cairo_stroke(cr);
+    set_rgba(cr, foreground_color, 1.0);
   }
 
   if (vfd) {

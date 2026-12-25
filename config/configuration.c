@@ -15,6 +15,19 @@ Configuration *configuration_load(const char *path) {
   return d;
 }
 
+void configuration_apply_style(Configuration *cfg, DisplayTheme style) {
+  if (!display_theme_name(style)) return;
+  const AppearanceProfile *appearance = &cfg->profiles[style];
+  cfg->theme = style;
+  for (int i = 0; i < cfg->panel_count; ++i) {
+    Panel *panel = cfg->panels[i];
+    panel->theme = style;
+    panel->color_theme = appearance->palette;
+    panel->background_blend = appearance->background_blend;
+    panel->glow = appearance->glow;
+  }
+}
+
 static int comp_panels(const void *elem1, const void *elem2) {
   const Panel *p1 = *(const Panel **)elem1;
   const Panel *p2 = *(const Panel **)elem2;

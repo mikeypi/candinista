@@ -24,7 +24,7 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
 
 
   double value = rp->sample.value;
-  unsigned int foreground_color = vfd_color(&rp->base, rp->sample.color, rp->sample.state);
+  unsigned int foreground_color = panel_theme_rgb(&rp->base, rp->sample.color_role);
 
   if (!begin_panel_draw(cr, &rp->base, width, height))
     return;
@@ -75,6 +75,7 @@ void draw_text_panel(GtkDrawingArea *area, cairo_t *cr, int width, int height,
     cairo_show_text(cr, buffer);
   }
   cairo_restore(cr);
+  draw_palette_warning(cr, &rp->base, rp->sample.color_role, width, height);
 }
 
 static const struct PanelVTable text_vtable = {

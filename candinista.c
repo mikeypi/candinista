@@ -309,11 +309,8 @@ on_theme_key_pressed (GtkEventControllerKey* controller,
     if (theme == cfg -> theme)
         return TRUE;
 
-    cfg -> theme = theme;
-
-    /* Include hidden layers so panel rotation retains the selected theme. */
-    for (int i = 0; i < cfg -> panel_count; i++)
-        cfg -> panels[i] -> theme = theme;
+    /* Apply the entire profile, including to panels on hidden layers. */
+    configuration_apply_style(cfg, theme);
 
     /* Redraw even if no sensor value has changed. */
     for (GtkWidget* child = gtk_widget_get_first_child (grid);

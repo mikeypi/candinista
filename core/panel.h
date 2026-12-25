@@ -1,6 +1,7 @@
 #ifndef PANEL_H
 #define PANEL_H
 
+#include "appearance.h"
 #include "registers.h"
 #include "units.h"
 #include <gtk/gtk.h>
@@ -9,17 +10,6 @@
 #include <stdlib.h>
 
 #define DEFAULT_TIMEOUT 600
-
-#define XRED_RGB 0xff0000
-#define XBLUE_RGB 0xe0e0e0
-#define XORANGE_RGB 0xffa600
-#define XBLACK_RGB 0x000000
-#define XGRAY_RGB 0x333333
-
-#define DEFAULT_HIGH_WARN_RGB XRED_RGB
-#define DEFAULT_LOW_WARN_RGB XBLUE_RGB
-#define DEFAULT_FOREGROUND_RGB XORANGE_RGB
-#define DEFAULT_BACKGROUND_RGB XBLACK_RGB
 
 typedef enum panel_type {
   RADIAL_PRESSURE_PANEL,
@@ -38,15 +28,13 @@ typedef enum panel_type {
 
 char *string_from_panel_type_enum(const panel_type t);
 
-typedef enum { DISPLAY_CLASSIC, DISPLAY_JAPANESE_VFD, DISPLAY_ANALOG_1970S } DisplayTheme;
-
 typedef struct Panel Panel;
 
 /* Only used to create panels */
 
 typedef struct {
   double value;
-  int color;
+  ColorRole color_role;
   bool available;
   guint64 revision;
   register_state state;
@@ -74,16 +62,12 @@ typedef struct Panel {
   int row_span, column_span;
   bool border;
   DisplayTheme theme;
+  const ColorTheme *color_theme; /* shared, immutable */
   double glow;
+  double background_blend; /* 0 = black, 1 = unchanged */
 
   double low_warn;
   double high_warn;
-
-  int foreground_color;
-  int background_color;
-  int high_warn_color;
-  int low_warn_color;
-  int timeout_warn_color;
 
   unsigned int data_register_ids[RLAST - RZERO];
   unsigned int data_register_id_count;
@@ -117,6 +101,11 @@ void panel_destroy(Panel *p);
 bool panel_read_value(const Panel *p, unsigned int index, unit_type units,
                       double *value, int *foreground_color);
 
-int get_fg_color(const Panel *g, const double value);
+ColorRole panel_value_role(const Panel *p, double value, register_state state);
+
+static inline unsigned int panel_theme_rgb(const Panel *p, ColorRole role) {
+  unsigned int rgb = color_theme_rgb(p->color_theme, role);
+  return role == COLOR_BACKGROUND ? color_background_blend(rgb, p->background_blend) : rgb;
+}
 
 #endif

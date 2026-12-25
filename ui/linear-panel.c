@@ -33,6 +33,7 @@ void draw_linear_gauge_panel(GtkDrawingArea *area, cairo_t *cr, int width,
   }
   theme_get(rp->base.theme)->draw_linear(cr, rp, width, height);
   cairo_restore(cr);
+  draw_palette_warning(cr, &rp->base, rp->sample.color_role, width, height);
 }
 
 static bool linear_finalize(Panel *p) {

@@ -70,6 +70,7 @@ typedef struct {
   bool border;
   char *pressure_units, *temperature_units, *min_value, *max_value;
   double low_warn, high_warn;
+  /* Deprecated YAML keys: accepted on input, ignored, never exported. */
   char *foreground_color, *background_color, *timeout_warn_color;
   char *low_warn_color, *high_warn_color;
   int row_index, column_index, layer_index;
@@ -89,8 +90,17 @@ typedef struct {
 } LoggingYaml;
 
 typedef struct {
-  char *theme;
-  char *glow;
+  char *theme, *glow, *background_blend;
+} AppearanceYaml;
+
+typedef struct {
+  AppearanceYaml classic, japanese_vfd, analog_1970s;
+} StylesYaml;
+
+typedef struct {
+  char *theme, *style;
+  char *glow, *background_blend;
+  StylesYaml styles;
   LoggingYaml logging;
   PanelYaml *panels;
   unsigned int panels_count;
@@ -179,16 +189,45 @@ static const cyaml_schema_field_t logging_fields[] = {
   CYAML_FIELD_SEQUENCE("frames", OPT, LoggingYaml, frames, &logging_frame_value, 0, INT_MAX),
   CYAML_FIELD_END
 };
-static const cyaml_schema_field_t root_fields[] = {
-  CYAML_FIELD_STRING_PTR("glow", OPT, RootYaml, glow, 1, 32),
-  CYAML_FIELD_STRING_PTR("theme", OPT, RootYaml, theme, 1, 32),
-  CYAML_FIELD_MAPPING("logging", CYAML_FLAG_OPTIONAL, RootYaml, logging, logging_fields),
-  CYAML_FIELD_SEQUENCE("sensors", CYAML_FLAG_POINTER, RootYaml, sensors, &sensor_value, 0, INT_MAX),
-  CYAML_FIELD_SEQUENCE("panels", OPT, RootYaml, panels, &panel_value, 0, INT_MAX),
+static const cyaml_schema_field_t appearance_fields[] = {
+  CYAML_FIELD_STRING_PTR("theme", OPT, AppearanceYaml, theme, 1, 32),
+  CYAML_FIELD_STRING_PTR("glow", OPT, AppearanceYaml, glow, 1, 32),
+  CYAML_FIELD_STRING_PTR("background_blend", OPT, AppearanceYaml, background_blend, 1, 32),
   CYAML_FIELD_END
 };
+static const cyaml_schema_field_t styles_fields[] = {
+  CYAML_FIELD_MAPPING("classic", CYAML_FLAG_OPTIONAL, StylesYaml, classic, appearance_fields),
+  CYAML_FIELD_MAPPING("japanese_vfd", CYAML_FLAG_OPTIONAL, StylesYaml, japanese_vfd, appearance_fields),
+  CYAML_FIELD_MAPPING("analog_1970s", CYAML_FLAG_OPTIONAL, StylesYaml, analog_1970s, appearance_fields),
+  CYAML_FIELD_END
+};
+/* The flat export schema deliberately omits the optional embedded styles
+ * mapping; the load schema accepts both formats. */
+#define ROOT_FIELDS \
+  CYAML_FIELD_STRING_PTR("glow", OPT, RootYaml, glow, 1, 32), \
+  CYAML_FIELD_STRING_PTR("background_blend", OPT, RootYaml, background_blend, 1, 32), \
+  CYAML_FIELD_STRING_PTR("theme", OPT, RootYaml, theme, 1, 32), \
+  CYAML_FIELD_MAPPING("logging", CYAML_FLAG_OPTIONAL, RootYaml, logging, logging_fields), \
+  CYAML_FIELD_SEQUENCE("sensors", CYAML_FLAG_POINTER, RootYaml, sensors, &sensor_value, 0, INT_MAX), \
+  CYAML_FIELD_SEQUENCE("panels", OPT, RootYaml, panels, &panel_value, 0, INT_MAX),
+
+static const cyaml_schema_field_t root_fields[] = {
+  CYAML_FIELD_STRING_PTR("style", OPT, RootYaml, style, 1, 32),
+  CYAML_FIELD_MAPPING("styles", CYAML_FLAG_OPTIONAL, RootYaml, styles, styles_fields),
+  ROOT_FIELDS
+  CYAML_FIELD_END
+};
+static const cyaml_schema_field_t flat_root_fields[] = {
+  CYAML_FIELD_STRING_PTR("style", OPT, RootYaml, style, 1, 32),
+  ROOT_FIELDS
+  CYAML_FIELD_END
+};
+#undef ROOT_FIELDS
 static const cyaml_schema_value_t root_schema = {
   CYAML_VALUE_MAPPING(CYAML_FLAG_POINTER, RootYaml, root_fields),
+};
+static const cyaml_schema_value_t flat_root_schema = {
+  CYAML_VALUE_MAPPING(CYAML_FLAG_POINTER, RootYaml, flat_root_fields),
 };
 static const cyaml_config_t cyaml_config = {
   .log_fn = cyaml_log, .mem_fn = cyaml_mem, .log_level = CYAML_LOG_WARNING,
@@ -214,6 +253,58 @@ static bool read_double(const char *s, double fallback, double *out) {
   *out = g_ascii_strtod(s, &end);
   return !errno && end != s && !*end && isfinite(*out);
 }
+static bool appearance_number(const char *s, double fallback, double *out) {
+  return read_double(s, fallback, out) && *out >= 0.0 && *out <= 1.0;
+}
+
+static bool load_appearance(const RootYaml *root, Configuration *cfg, const char *path) {
+  const ColorTheme *global_palette;
+  const char *error = appearance_parse(root->theme, root->style, &cfg->theme, &global_palette);
+  if (error) {
+    fprintf(stderr, "%s: %s (theme=%s, style=%s)\n", path, error,
+        root->theme ? root->theme : "(omitted)", root->style ? root->style : "(omitted)");
+    return false;
+  }
+  double glow, blend;
+  if (!appearance_number(root->glow, DEFAULT_GLOW, &glow)) {
+    fprintf(stderr, "%s: glow must be between 0 and 1\n", path);
+    return false;
+  }
+  if (!appearance_number(root->background_blend, DEFAULT_BACKGROUND_BLEND, &blend)) {
+    fprintf(stderr, "%s: background_blend must be between 0 and 1\n", path);
+    return false;
+  }
+  const AppearanceYaml *wire[DISPLAY_STYLE_COUNT] = {
+    [DISPLAY_CLASSIC] = &root->styles.classic,
+    [DISPLAY_JAPANESE_VFD] = &root->styles.japanese_vfd,
+    [DISPLAY_ANALOG_1970S] = &root->styles.analog_1970s
+  };
+  /* Empty mappings contain no overrides. With actual overrides, a root
+   * palette is a common fallback only when explicitly named. */
+  for (int i = 0; i < DISPLAY_STYLE_COUNT; ++i)
+    if (wire[i]->theme || wire[i]->glow || wire[i]->background_blend)
+      cfg->style_profiles = true;
+  if (cfg->style_profiles && !color_theme_get(root->theme))
+    global_palette = NULL;
+  for (int i = 0; i < DISPLAY_STYLE_COUNT; ++i) {
+    AppearanceProfile *profile = &cfg->profiles[i];
+    const AppearanceYaml *y = wire[i];
+    *profile = appearance_profile_defaults((DisplayTheme)i, global_palette, blend, glow);
+    const char *field = NULL;
+    if (y->theme && !(profile->palette = color_theme_get(y->theme)))
+      field = "theme must name a color palette (not a gauge style)";
+    else if (!appearance_number(y->background_blend, blend, &profile->background_blend))
+      field = "background_blend must be between 0 and 1";
+    else if (!appearance_number(y->glow, glow, &profile->glow))
+      field = "glow must be between 0 and 1";
+    if (field) {
+      fprintf(stderr, "%s: styles.%s.%s\n", path, display_theme_name((DisplayTheme)i), field);
+      return false;
+    }
+  }
+  return true;
+}
+
 static const char *validate_sensor(const SensorYaml *y, Sensor *s) {
   char *end;
   errno = 0;
@@ -305,15 +396,6 @@ static bool valid_format(const char *s) {
     if (*s == 'l') ++s;
     if (!*s || !strchr("aAeEfFgG", *s)) return false;
   }
-  return true;
-}
-static bool read_color(const char *s, int *out) {
-  if (!s) return true;
-  char *end;
-  errno = 0;
-  unsigned long v = strtoul(s, &end, 16);
-  if (errno || end == s || *end || v > 0xffffffUL || s[0] == '-') return false;
-  *out = (int)v;
   return true;
 }
 static panel_type read_panel_type(const char *s) {
@@ -413,7 +495,6 @@ typedef struct {
   int row_span, column_span;
   double min, max;
   unit_type units, pressure, temperature;
-  int foreground_color, background_color, timeout_warn_color, low_warn_color, high_warn_color;
 } PanelValidated;
 
 /* Optional strings distinguish an omitted span from an explicit zero. */
@@ -478,11 +559,6 @@ static const char *validate_panel(const PanelYaml *y, PanelValidated *v, GHashTa
   if (y -> output_format && !valid_format(y -> output_format)) return "invalid output_format";
   if (!isfinite(y -> low_warn) || !isfinite(y -> high_warn))
     return "invalid warning threshold";
-  if (!read_color(y -> foreground_color, &v -> foreground_color) ||
-      !read_color(y -> background_color, &v -> background_color) ||
-      !read_color(y -> timeout_warn_color, &v -> timeout_warn_color) ||
-      !read_color(y -> low_warn_color, &v -> low_warn_color) ||
-      !read_color(y -> high_warn_color, &v -> high_warn_color)) return "invalid RGB color";
   /* Validate type-specific fields before assigning concrete panel members. */
   bool text = type == TEXT_PANEL;
   bool tpms = type == TPMS_PANEL;
@@ -519,11 +595,6 @@ static const char *construct_panel(const PanelYaml *y, const PanelValidated *v, 
   p -> border = y -> border;
   p -> low_warn = y -> low_warn;
   p -> high_warn = y -> high_warn;
-  if (y -> foreground_color) p -> foreground_color = v -> foreground_color;
-  if (y -> background_color) p -> background_color = v -> background_color;
-  if (y -> timeout_warn_color) p -> timeout_warn_color = v -> timeout_warn_color;
-  if (y -> low_warn_color) p -> low_warn_color = v -> low_warn_color;
-  if (y -> high_warn_color) p -> high_warn_color = v -> high_warn_color;
   p -> data_register_id_count = v -> registers_count;
   for (unsigned int i = 0; i < v -> registers_count; ++i)
     p -> data_register_ids[i] = v -> register_ids[i];
@@ -597,20 +668,7 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   Sensor *validated = NULL;
   PanelValidated *pv = NULL;
   gint64 *times = NULL;
-  if (!root->theme || !strcmp(root->theme, "classic"))
-    cfg->theme = DISPLAY_CLASSIC;
-  else if (!strcmp(root->theme, "japanese_vfd"))
-    cfg->theme = DISPLAY_JAPANESE_VFD;
-  else if (!strcmp(root->theme, "analog_1970s"))
-    cfg->theme = DISPLAY_ANALOG_1970S;
-  else {
-    fprintf(stderr, "%s: unknown display theme: %s\n", path, root->theme);
-    goto cleanup;
-  }
-  if (!read_double(root->glow, 0.15, &cfg->glow) || cfg->glow < 0 || cfg->glow > 1) {
-    fprintf(stderr, "%s: glow must be between 0 and 1\n", path);
-    goto cleanup;
-  }
+  if (!load_appearance(root, cfg, path)) goto cleanup;
   cfg -> logging_default_interval_ms = DEFAULT_LOG_INTERVAL_MS;
   {
     const LoggingYaml *log = &root -> logging;
@@ -728,10 +786,9 @@ bool cyaml_load_configuration(const char *path, Configuration *cfg, gint64 **tim
   for (unsigned int i = 0; i < np; ++i) {
     cfg -> panel_count++;
     if (construct_panel(&root -> panels[i], &pv[i], &cfg -> panels[i])) goto oom;
-    cfg->panels[i]->theme = cfg->theme;
-    cfg->panels[i]->glow = cfg->glow;
     if (!panel_finalize(cfg -> panels[i])) goto oom;
   }
+  configuration_apply_style(cfg, cfg->theme);
   *timeouts = times;
   ok = true;
   goto cleanup;
@@ -757,7 +814,6 @@ typedef struct {
 } SensorSave;
 typedef struct {
   char min[G_ASCII_DTOSTR_BUF_SIZE], max[G_ASCII_DTOSTR_BUF_SIZE];
-  char colors[5][32];
   char row_span[32], column_span[32];
 } PanelSave;
 
@@ -808,15 +864,6 @@ static bool export_panel(const Panel *p, PanelYaml *y, PanelSave *b,
   y -> border = p -> border;
   y -> low_warn = p -> low_warn;
   y -> high_warn = p -> high_warn;
-  const int colors[] = {p -> foreground_color, p -> background_color,
-    p -> timeout_warn_color, p -> low_warn_color, p -> high_warn_color};
-  for (unsigned int i = 0; i < G_N_ELEMENTS(colors); ++i)
-    g_snprintf(b -> colors[i], sizeof b -> colors[i], "0x%x", (unsigned int)colors[i]);
-  y -> foreground_color = b -> colors[0];
-  y -> background_color = b -> colors[1];
-  y -> timeout_warn_color = b -> colors[2];
-  y -> low_warn_color = b -> colors[3];
-  y -> high_warn_color = b -> colors[4];
   unsigned int expected;
   const InputSlot *slots = panel_inputs(p -> type, &expected);
   if (p -> data_register_id_count != expected) return false;
@@ -879,11 +926,41 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
   if (!fp || !cfg || cfg -> sensor_count < 0 || cfg -> panel_count < 0)
     return false;
   RootYaml root = {0};
-  root.theme = cfg->theme == DISPLAY_JAPANESE_VFD ? "japanese_vfd" :
-      cfg->theme == DISPLAY_ANALOG_1970S ? "analog_1970s" : "classic";
-  char glow[32];
-  g_ascii_dtostr(glow, sizeof glow, cfg->glow);
-  root.glow = glow;
+  const char *style = display_theme_name(cfg->theme);
+  if (!style) {
+    fprintf(stderr, "YAML export: invalid gauge style\n");
+    return false;
+  }
+  root.style = (char *)style;
+  char glow[DISPLAY_STYLE_COUNT][G_ASCII_DTOSTR_BUF_SIZE];
+  char blend[DISPLAY_STYLE_COUNT][G_ASCII_DTOSTR_BUF_SIZE];
+  AppearanceYaml *wire[DISPLAY_STYLE_COUNT] = {
+    [DISPLAY_CLASSIC] = &root.styles.classic,
+    [DISPLAY_JAPANESE_VFD] = &root.styles.japanese_vfd,
+    [DISPLAY_ANALOG_1970S] = &root.styles.analog_1970s
+  };
+  for (int i = 0; i < DISPLAY_STYLE_COUNT; ++i) {
+    const AppearanceProfile *p = &cfg->profiles[i];
+    if (!p->palette || !isfinite(p->glow) || p->glow < 0 || p->glow > 1 ||
+        !isfinite(p->background_blend) || p->background_blend < 0 || p->background_blend > 1) {
+      fprintf(stderr, "YAML export: invalid appearance profile %s\n", display_theme_name((DisplayTheme)i));
+      return false;
+    }
+    g_ascii_dtostr(glow[i], sizeof glow[i], p->glow);
+    g_ascii_dtostr(blend[i], sizeof blend[i], p->background_blend);
+    if (cfg->style_profiles) {
+      wire[i]->theme = (char *)p->palette->name;
+      wire[i]->glow = glow[i];
+      wire[i]->background_blend = blend[i];
+    }
+  }
+  if (!cfg->style_profiles) {
+    const AppearanceProfile *p = &cfg->profiles[cfg->theme];
+    root.theme = (char *)p->palette->name;
+    root.glow = glow[cfg->theme];
+    if (p->background_blend != DEFAULT_BACKGROUND_BLEND)
+      root.background_blend = blend[cfg->theme];
+  }
   char default_interval[32];
   char (*logging_ids)[32] = NULL;
   g_snprintf(default_interval, sizeof default_interval, "%u", cfg -> logging_default_interval_ms);
@@ -934,7 +1011,8 @@ bool cyaml_write_configuration(FILE *fp, const Configuration *cfg) {
     }
   }
   cyaml_err_t err = cyaml_save_data(&output, &length, &cyaml_config,
-      &root_schema, (const cyaml_data_t *)&root, 0);
+      cfg->style_profiles ? &root_schema : &flat_root_schema,
+      (const cyaml_data_t *)&root, 0);
   if (err != CYAML_OK) {
     fprintf(stderr, "YAML export: %s\n", cyaml_strerror(err));
     goto cleanup;

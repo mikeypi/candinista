@@ -46,7 +46,7 @@
 @font-face{font-family:"Candinista DSEG7";src:url("/assets/dseg7-classic"),local("DSEG7Classic-Regular"),local("DSEG7 Classic Regular"),local("DSEG7Classic");font-style:normal;font-weight:400;font-display:swap;unicode-range:U+002B,U+002D-002E,U+0030-0039,U+003A}
 .preview-grid{display:grid;gap:8px;overflow:auto;padding:2px;margin:12px 0;align-items:stretch}
 .preview-panel{display:flex;flex-direction:column;min-width:0;padding:10px;border:1px solid var(--preview-border,transparent);border-radius:7px;background:var(--preview-bg,#000);color:var(--preview-fg,#ffa600);font-variant-numeric:tabular-nums}
-.preview-panel[data-theme=analog_1970s]{background:linear-gradient(155deg,#1b1b1b 0%,#090909 60%);box-shadow:inset 0 0 0 2px #313131}
+.preview-panel[data-theme=analog_1970s]{background:linear-gradient(155deg,var(--preview-analog-face,#1b1b1b) 0%,var(--preview-bg,#090909) 60%);box-shadow:inset 0 0 0 2px var(--preview-border)}
 .preview-panel-heading{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:4px}
 .preview-panel-heading strong{overflow-wrap:anywhere}
 .preview-panel[data-theme=japanese_vfd] .preview-panel-heading strong{text-transform:uppercase;letter-spacing:.06em}
@@ -267,11 +267,11 @@ function resetEditorNavigation(){
 }
 function newConfiguration(){
     if(dirty&&!confirm('Discard current edits?'))return;
-    data={theme:'classic',glow:'0.15',logging:{default_interval_ms:'100',frames:[]},sensors:[],panels:[]};
+    data={style:'classic',theme:'amber',glow:'0.15',logging:{default_interval_ms:'100',frames:[]},sensors:[],panels:[]};
     original='';configPath='Untitled';configSource='new';dirty=true;baseline='';last=JSON.stringify(data);
     remoteRevision=null;history=[];redoHistory=[];editorGeneration++;
     resetEditorNavigation();tab='Dashboard';$('issues').textContent='';render();check();refreshDumpSummary();
-}function changed(){let now=JSON.stringify(data);if(now!==last){history.push(last);redoHistory=[];last=now;setValidation('Validation needed','Configuration changed since the last validation. Use Validate to check it again.','pending');}dirty=now!==baseline;updateConfigStatus();refreshDumpSummary();syncUndo()}function collection(){return tab==='Sensors'?data.sensors:tab==='Panels'?data.panels:tab==='Logging'?(data.logging?.frames||[]):[]}function render(){ playbackEnsureRules();updateConfigStatus();syncUndo();$('nav').replaceChildren();$('list').replaceChildren();$('edit').replaceChildren();let showSidebar=!!data&&['Sensors','CAN map'].includes(tab);$('list').hidden=!showSidebar;document.querySelector('main').classList.toggle('no-sidebar',!showSidebar);for(let t of [...(data?['Dashboard','Sensors','Logging','General','CAN map','Dependencies','Preview']:[]),'Live CAN','Discovery','Playback']){let b=btn(t,()=>{trail=[];frameFocus=null;tab=t;idx=0;render()},$('nav'));if(t===tab)b.className='active'}liveControls();if(!tab)return;if(tab==='Live CAN'){liveView();return}if(tab==='Discovery'){navigation();discoveryView();return}if(tab==='Playback'){navigation();playbackView();return}if(!data)return;navigation();if(tab==='Dashboard'){dashboard();return}if(tab==='Preview'){previewView();return}let a=collection();if(tab==='Sensors'&&(!a[idx]||!matchesSensor(a[idx])))idx=a.findIndex(matchesSensor);if(tab==='CAN map'){canView();return}if(tab==='Dependencies'){dependencyView();return}if(tab==='General'){fields(data,$('edit'),['sensors','panels','logging']);return}if(tab==='Logging'){loggingView($('edit'));return}if(tab==='Sensors')sensorSearchControls(a,$('list'));if(showSidebar)a.forEach((v,i)=>{if(tab==='Sensors'&&!matchesSensor(v))return;let b=btn((tab==='Sensors'?v.register+' ('+refCount(v)+')':v.register)||`${v.label||v.type||v.can_id} ${v.row_index??''}/${v.column_index??''}/${v.layer_index??''}`,()=>{idx=i;render()},$('list'));if(i===idx)b.className='active'});if(a[idx]){el('h2',a[idx].register||a[idx].label||a[idx].type||a[idx].can_id,$('edit'));if(tab==='Panels')panelLinks(a[idx],$('edit'));if(tab==='Sensors'){liveInspector($('edit'));sensorLinks(a[idx],$('edit'));}if(tab==='Sensors')editorSensorSummary(a[idx],$('edit'));else if(tab==='Panels')editorPanelSummary(a[idx],$('edit'));else fields(a[idx],$('edit'));if(tab==='Sensors'){calibration(a[idx],$('edit'));dumpView(a[idx],$('edit'));}btn('Duplicate',()=>{let copy=JSON.parse(JSON.stringify(a[idx]));if(tab==='Sensors'){if(a.length>=CREATE_SENSOR_LIMIT){alert('The native register limit is '+CREATE_SENSOR_LIMIT+'.');return}let base=copy.register.slice(0,70)+'_COPY',r=base,n=2;while(a.some(s=>s.register===r))r=base+n++;copy.register=r;}a.splice(idx+1,0,copy);idx++;changed();render()},$('edit'));btn('Delete',()=>{if(tab==='Sensors'){requestSensorDeletion(idx);return}if(confirm('Delete this entry?')){a.splice(idx,1);idx=Math.max(0,idx-1);changed();render()}},$('edit'))}}
+}function changed(){let now=JSON.stringify(data);if(now!==last){history.push(last);redoHistory=[];last=now;setValidation('Validation needed','Configuration changed since the last validation. Use Validate to check it again.','pending');}dirty=now!==baseline;updateConfigStatus();refreshDumpSummary();syncUndo()}function collection(){return tab==='Sensors'?data.sensors:tab==='Panels'?data.panels:tab==='Logging'?(data.logging?.frames||[]):[]}function render(){ playbackEnsureRules();updateConfigStatus();syncUndo();$('nav').replaceChildren();$('list').replaceChildren();$('edit').replaceChildren();let showSidebar=!!data&&['Sensors','CAN map'].includes(tab);$('list').hidden=!showSidebar;document.querySelector('main').classList.toggle('no-sidebar',!showSidebar);for(let t of [...(data?['Dashboard','Sensors','Logging','General','CAN map','Dependencies','Preview']:[]),'Live CAN','Discovery','Playback']){let b=btn(t,()=>{trail=[];frameFocus=null;tab=t;idx=0;render()},$('nav'));if(t===tab)b.className='active'}liveControls();if(!tab)return;if(tab==='Live CAN'){liveView();return}if(tab==='Discovery'){navigation();discoveryView();return}if(tab==='Playback'){navigation();playbackView();return}if(!data)return;navigation();if(tab==='Dashboard'){dashboard();return}if(tab==='Preview'){previewView();return}let a=collection();if(tab==='Sensors'&&(!a[idx]||!matchesSensor(a[idx])))idx=a.findIndex(matchesSensor);if(tab==='CAN map'){canView();return}if(tab==='Dependencies'){dependencyView();return}if(tab==='General'){generalSettings($('edit'));return}if(tab==='Logging'){loggingView($('edit'));return}if(tab==='Sensors')sensorSearchControls(a,$('list'));if(showSidebar)a.forEach((v,i)=>{if(tab==='Sensors'&&!matchesSensor(v))return;let b=btn((tab==='Sensors'?v.register+' ('+refCount(v)+')':v.register)||`${v.label||v.type||v.can_id} ${v.row_index??''}/${v.column_index??''}/${v.layer_index??''}`,()=>{idx=i;render()},$('list'));if(i===idx)b.className='active'});if(a[idx]){el('h2',a[idx].register||a[idx].label||a[idx].type||a[idx].can_id,$('edit'));if(tab==='Panels')panelLinks(a[idx],$('edit'));if(tab==='Sensors'){liveInspector($('edit'));sensorLinks(a[idx],$('edit'));}if(tab==='Sensors')editorSensorSummary(a[idx],$('edit'));else if(tab==='Panels')editorPanelSummary(a[idx],$('edit'));else fields(a[idx],$('edit'));if(tab==='Sensors'){calibration(a[idx],$('edit'));dumpView(a[idx],$('edit'));}btn('Duplicate',()=>{let copy=JSON.parse(JSON.stringify(a[idx]));if(tab==='Sensors'){if(a.length>=CREATE_SENSOR_LIMIT){alert('The native register limit is '+CREATE_SENSOR_LIMIT+'.');return}let base=copy.register.slice(0,70)+'_COPY',r=base,n=2;while(a.some(s=>s.register===r))r=base+n++;copy.register=r;}a.splice(idx+1,0,copy);idx++;changed();render()},$('edit'));btn('Delete',()=>{if(tab==='Sensors'){requestSensorDeletion(idx);return}if(confirm('Delete this entry?')){a.splice(idx,1);idx=Math.max(0,idx-1);changed();render()}},$('edit'))}}
 let sensorFilter='All',sensorQuery='';
 function refCount(s){return new Set(dependencyRegisterRefs(s.register).map(r=>r.index)).size}
 function matchesSensor(s){
@@ -298,6 +298,81 @@ function sensorSearchControls(sensors,parent){
     const count=sensors.filter(matchesSensor).length;
     const status=el('small',count+' of '+sensors.length+' sensors',parent);status.className='sensor-count';status.id='sensorCount';
     if(!count&&sensors.length){btn('Clear filters',()=>{sensorFilter='All';sensorQuery='';render()},parent)}
+}
+function generalSettings(parent){
+    fields(data,parent,['sensors','panels','logging','background_blend','theme','style','styles','glow']);
+    const appearance=appearanceSettings(data);
+    const selectAppearance=(container,id,title,choices,current,apply)=>{
+        const l=el('label',null,container);el('span',title,l);
+        const select=el('select',null,l);select.id=id;
+        if(!choices.includes(current)){const o=el('option',String(current),select);o.value=current}
+        for(const choice of choices){const o=el('option',choice,select);o.value=choice}
+        select.value=current;select.onchange=()=>{apply(select.value);changed();render()};
+    };
+    const numberAppearance=(container,id,title,raw,apply)=>{
+        const label=el('label',null,container);el('span',title,label);
+        const input=el('input',null,label);input.id=id;
+        input.type='number';input.min='0';input.max='1';input.step='any';
+        input.value=typeof raw==='string'||typeof raw==='number'?String(raw):'';
+        input.onchange=()=>{apply(input.value);changed();render()};
+    };
+    selectAppearance(parent,'appearanceStyle','Startup gauge style',APPEARANCE_STYLES,
+        data.style??appearance.style,value=>{
+            data.style=value;
+            if(APPEARANCE_STYLES.includes(data.theme)){
+                if(appearance.hasProfiles)delete data.theme;
+                else data.theme=appearance.palette||defaultPalette(value);
+            }
+            // Preserve the shared palette of older files when moving styles.
+            if(!appearance.hasProfiles&&data.theme===undefined)data.theme=appearance.palette||defaultPalette(value);
+        });
+    if(appearance.hasProfiles){
+        el('small','Each style has its own palette, background blend and glow. F1–F4 select the complete profile.',parent);
+        for(const name of APPEARANCE_STYLES){
+            const section=el('section',null,parent);section.className='logging-defaults';
+            el('h3',name,section);
+            const wire=data.styles[name]||{},profile=appearance.profiles[name]||
+                {palette:wire.theme??defaultPalette(name),backgroundBlend:wire.background_blend??1,glow:wire.glow??.15};
+            const assign=(key,value)=>{data.styles[name]??={};data.styles[name][key]=value};
+            selectAppearance(section,'profileTheme-'+name,'Color theme',Object.keys(PREVIEW_PALETTES),
+                wire.theme??profile.palette,value=>assign('theme',value));
+            numberAppearance(section,'profileBlend-'+name,'Background blend (0 = black, 1 = full tint)',
+                wire.background_blend??profile.backgroundBlend,value=>assign('background_blend',value));
+            numberAppearance(section,'profileGlow-'+name,'Glow',wire.glow??profile.glow,value=>assign('glow',value));
+            const reset=btn('Restore inherited defaults',()=>{
+                data.styles[name]={
+                    theme:Object.hasOwn(PREVIEW_PALETTES,data.theme)?data.theme:defaultPalette(name),
+                    background_blend:String(appearanceNumber(data.background_blend,1)),
+                    glow:String(appearanceNumber(data.glow,.15))
+                };
+                changed();render();
+            },section);reset.id='profileReset-'+name;reset.disabled=!!appearance.error;
+        }
+    }else{
+        selectAppearance(parent,'appearanceTheme','Color theme',Object.keys(PREVIEW_PALETTES),
+            appearance.palette??data.theme??'amber',value=>{data.theme=value;data.style=data.style??appearance.style});
+        numberAppearance(parent,'backgroundBlend','Background blend (0 = black, 1 = full tint)',data.background_blend===undefined?'1':data.background_blend,
+            value=>{data.background_blend=value});
+        const reset=btn('Reset background blend',()=>{
+            delete data.background_blend;changed();render();
+        },parent);
+        reset.id='backgroundBlendReset';reset.disabled=!Object.hasOwn(data,'background_blend');
+        numberAppearance(parent,'appearanceGlow','Glow',data.glow===undefined?'0.15':data.glow,value=>{data.glow=value});
+        const split=btn('Configure styles separately',()=>{
+            if(splitAppearance(data)){changed();render()}
+        },parent);split.id='splitAppearance';split.disabled=!!appearance.error;
+    }
+    const legacyCount=(Array.isArray(data.panels)?data.panels:[]).filter(q=>q&&PANEL_COLOR_KEYS.some(k=>Object.hasOwn(q,k))).length;
+    const legacySyntax=APPEARANCE_STYLES.includes(data.theme)||(!appearance.hasProfiles&&(!data.theme||!data.style));
+    if(legacyCount||legacySyntax){
+        el('small','Legacy appearance settings are accepted but individual panel colors are ignored.',parent);
+        const migrate=btn('Migrate appearance settings',()=>{
+            if(!migrateAppearance(data))return;
+            changed();render();
+        },parent);
+        migrate.id='migrateAppearance';migrate.disabled=!!appearance.error;
+    }
+    if(appearance.error)el('p',appearance.error,parent).className='dependency-error';
 }
 function fields(o,p,skip=[]){for(let [k,v] of Object.entries(o)){if(skip.includes(k))continue;if(v&&typeof v==='object'&&!Array.isArray(v)){el('h3',k,p);fields(v,p);continue}let l=el('label',null,p);el('span',k,l);let x=el(Array.isArray(v)?'textarea':'input',null,l);x.value=Array.isArray(v)?v.join('\n'):v;x.onchange=()=>{o[k]=Array.isArray(v)?x.value.split(/\n/).map(s=>s.trim()).filter(Boolean):x.value;changed();if(tab==='Sensors'||tab==='Dashboard')render()};if(['raw_min','raw_max','raw_invalid'].includes(k))btn('Remove '+k,()=>{delete o[k];changed();render()},p)}}
 // Logging policy is per numeric CAN ID. Missing enable flags mean On.
@@ -509,8 +584,99 @@ function loggingCreation(parent){
         idx=data.logging.frames.length-1;changed();render();
     },details).id='addLoggingOverride';
 }
+// Keep this palette table synchronized with core/appearance.c.
+const PREVIEW_PALETTES={
+    amber:['181208','ffb340','c48b42','ffd08a','49341b','70512b'],
+    green:['09170d','73ef83','50ad64','b0ffbc','25482c','396d45'],
+    red:['190909','ff5353','c56868','ff9292','502020','743636'],
+    white:['111317','f0f0f0','aab1bd','cadfff','373b42','575e6a'],
+    ice_blue:['09151c','75d8ff','58a4c0','b5efff','234554','39687c'],
+    teal:['071310','74f5c2','51b995','b0ffe2','245044','386d5b'],
+    ivory:['090909','e5dfc9','99968b','f28a36','292929','454545']
+};
+function defaultPalette(style){return style==='japanese_vfd'?'teal':style==='analog_1970s'?'ivory':'amber'}
+const APPEARANCE_STYLES=['classic','japanese_vfd','analog_1970s'];
+const APPEARANCE_FIELDS=['theme','background_blend','glow'];
+function appearanceNumber(raw,fallback){
+    if(raw===undefined)return fallback;
+    const text=typeof raw==='string'||typeof raw==='number'?String(raw):'',value=Number(text);
+    return text.length<=32&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)&&
+        Number.isFinite(value)&&value>=0&&value<=1?value:null;
+}
+function appearanceSettings(config){
+    const styles=APPEARANCE_STYLES, palettes=Object.keys(PREVIEW_PALETTES);
+    const theme=config?.theme,style=config?.style;
+    const result={style:'classic',palette:null,backgroundBlend:1,glow:.15,error:null,hasProfiles:false,profiles:{}};
+    const fail=message=>{result.error=message;return result};
+    if(style!==undefined){
+        if(!styles.includes(style))return fail('Unknown gauge style: '+style);
+        result.style=style;
+    }
+    if(theme!==undefined){
+        if(styles.includes(theme)){
+            if(style!==undefined)return fail('Legacy style in theme cannot be combined with style');
+            result.style=theme;
+        }else if(palettes.includes(theme))result.palette=theme;
+        else return fail('Unknown color theme: '+theme);
+    }
+    const rootPalette=result.palette;
+    result.palette??=defaultPalette(result.style);
+    const blend=appearanceNumber(config?.background_blend,1),glow=appearanceNumber(config?.glow,.15);
+    if(blend===null)return fail('background_blend must be between 0 and 1');
+    if(glow===null)return fail('glow must be between 0 and 1');
+    result.backgroundBlend=blend;result.glow=glow;
+    const nested=config?.styles;
+    if(nested!==undefined){
+        if(!dependencyMapping(nested))return fail('styles must be a mapping');
+        for(const [name,profile] of Object.entries(nested)){
+            if(!styles.includes(name))return fail('Unknown style in styles: '+name);
+            if(!dependencyMapping(profile))return fail('styles.'+name+' must be a mapping');
+            for(const key of Object.keys(profile))
+                if(!APPEARANCE_FIELDS.includes(key))return fail('Unknown setting: styles.'+name+'.'+key);
+            if(Object.keys(profile).length)result.hasProfiles=true;
+        }
+    }
+    const common=result.hasProfiles?rootPalette:result.palette;
+    for(const name of styles){
+        const wire=nested?.[name]||{},prefix='styles.'+name+'.';
+        if(wire.theme!==undefined&&!palettes.includes(wire.theme))return fail(prefix+'theme must name a color palette (not a gauge style)');
+        const b=appearanceNumber(wire.background_blend,blend),g=appearanceNumber(wire.glow,glow);
+        if(b===null)return fail(prefix+'background_blend must be between 0 and 1');
+        if(g===null)return fail(prefix+'glow must be between 0 and 1');
+        result.profiles[name]={palette:wire.theme??common??defaultPalette(name),backgroundBlend:b,glow:g};
+    }
+    Object.assign(result,result.profiles[result.style]);
+    return result;
+}
+// Convert to explicit profiles without changing the current appearance of
+// any style. Each profile can then be edited independently.
+function splitAppearance(config){
+    const a=appearanceSettings(config);
+    if(a.error)return false;
+    config.style=a.style;
+    config.styles=Object.fromEntries(APPEARANCE_STYLES.map(name=>{
+        const p=a.profiles[name];
+        return [name,{theme:p.palette,background_blend:String(p.backgroundBlend),glow:String(p.glow)}];
+    }));
+    delete config.theme;delete config.background_blend;delete config.glow;
+    return true;
+}
+// Migration is explicit and undoable; loading a file doesn't change it.
+function migrateAppearance(config){
+    const a=appearanceSettings(config);
+    if(a.error)return false;
+    config.style=a.style;
+    if(a.hasProfiles){
+        if(APPEARANCE_STYLES.includes(config.theme))delete config.theme;
+    }else config.theme=a.palette;
+    for(const q of Array.isArray(config.panels)?config.panels:[])
+        if(q&&typeof q==='object')for(const k of PANEL_COLOR_KEYS)delete q[k];
+    return true;
+}
 function check(report=true){
     let e=dependencyGraph(data,{overlaps:false}).issues.map(issue=>issue.message);
+    const appearance=appearanceSettings(data);
+    if(appearance.error)e.push(appearance.error);
     if((data.sensors||[]).length>CREATE_SENSOR_LIMIT)e.push('Too many sensor registers (maximum '+CREATE_SENSOR_LIMIT+')');
     for(let s of (data.sensors||[]).filter(dependencyMapping)){
         try{sensorRawLimits(s);calibrationPairs(s);sensorScale(s)}
@@ -895,7 +1061,7 @@ function drawCalibrationCurve(canvas,pairs,transform,active,message=''){
 function moveHistory(from,to){if(!from.length)return;to.push(last);last=from.pop();data=JSON.parse(last);dependencyState.selected=null;if(!data.panels?.[layoutSelected]||+(data.panels[layoutSelected].layer_index??0)!==layoutLayer){layoutSelected=-1;panelDetail=''}dirty=last!==baseline;idx=Math.min(idx,Math.max(0,collection().length-1));updateConfigStatus();render();check();refreshDumpSummary()}
 $('undo').onclick=()=>moveHistory(history,redoHistory);$('redo').onclick=()=>moveHistory(redoHistory,history);
 let layoutLayer=0, layoutSelected=-1, panelDetail='';
-let previewMode='dashboard';const previewSelectedLayers=new Map();
+let previewMode='dashboard',previewStyleOverride=null;const previewSelectedLayers=new Map();
 function rect(p){return [+p.row_index||0,+p.column_index||0,+(p.row_span??1),+(p.column_span??1)]}
 function overlaps(a,b){let [r,c,h,w]=rect(a),[s,d,j,k]=rect(b);return r<s+j&&s<r+h&&c<d+k&&d<c+w}
 function layoutError(p,others){
@@ -1491,9 +1657,7 @@ function creationFreeSlot(panels,layer){
 function creationPanelDefaults(type){
     return {label:'',output_format:'%.0f',units:type.endsWith('_pressure')?'bar':type.endsWith('_temperature')?'C':
         type==='gps_driving'?'mph':'none',pressure_units:'bar',temperature_units:'C',
-        min_value:'',max_value:'',low_warn:'',high_warn:'',registers:{},
-        foreground_color:'0xffa600',background_color:'0x000000',timeout_warn_color:'0x000000',
-        low_warn_color:'0xe0e0e0',high_warn_color:'0xff0000'};
+        min_value:'',max_value:'',low_warn:'',high_warn:'',registers:{}};
 }
 function creationPanel(type,location,d,cfg,target=null){
     const roles=dependencyRoles(type);
@@ -1533,10 +1697,6 @@ function creationPanel(type,location,d,cfg,target=null){
             type.endsWith('_temperature')?CREATE_TEMP_UNITS:CREATE_UNITS;
         if(target?(type==='gps_driving'?!['mph','kph'].includes(d.units.toLowerCase()):!previewUnit(d.units)):!units.some(([u])=>u===d.units))throw Error('Select supported display units.');
         q.units=d.units;
-    }
-    for(const k of ['foreground_color','background_color','timeout_warn_color','low_warn_color','high_warn_color']){
-        if(!(target?(/^\+?(?:0x)?[0-9a-f]+$/i.test(d[k])&&d[k].length<=32&&parseInt(d[k],16)<=0xffffff):/^0x[0-9a-f]{1,6}$/i.test(d[k])))throw Error(k+' must be a hexadecimal RGB color (0x000000–0xFFFFFF).');
-        q[k]=d[k];
     }
     const registers=editorAssignments(type,d.registers,cfg);
     if(Object.keys(registers).length)q.registers=registers;
@@ -1658,7 +1818,6 @@ function editorPanelDraft(type,target){
             low_warn:'0',high_warn:'0'});
         for(const k of Object.keys(d))if(k!=='registers'&&Object.hasOwn(target,k))d[k]=String(target[k]??'');
     }else{
-        for(const k of PANEL_COLOR_KEYS)if(Object.hasOwn(target,k))d[k]=String(target[k]??'');
         if(DEP_SINGLE_TYPES.has(type)&&DEP_SINGLE_TYPES.has(originalType)){
             for(const k of ['label','output_format'])if(Object.hasOwn(target,k))d[k]=String(target[k]??'');
             // Carry ranges only between gauges of the same dimension.
@@ -1717,11 +1876,10 @@ function editorPanelCandidate(target,location,d,initial,cfg){
         return editorSetAssignments(next,validated.registers||{});
     }
     // Changing type intentionally replaces type-specific fields and roles,
-    // while retaining the actual anchor, layer, spans and unchanged colors.
+    // while retaining the actual anchor, layer and spans.
     for(const k of PANEL_TYPE_KEYS)delete next[k];
     next.type=type;
     for(const k of PANEL_TYPE_KEYS)if(Object.hasOwn(validated,k))next[k]=validated[k];
-    for(const k of PANEL_COLOR_KEYS)if(d[k]!==initial.draft[k])next[k]=validated[k];
     return next;
 }
 function editorAssignmentControls(parent,type,d,refresh,{target=null,rebuild,editing=false}={}){
@@ -1795,7 +1953,7 @@ function editorPanelSummary(q,p){
     const title=CREATE_PANEL_TYPES.find(([v])=>v===type)?.[1]||String(q.type??'Unknown type');
     el('p',title+(q.label?' · '+q.label:''),p);
     const shown=['border',...(DEP_SINGLE_TYPES.has(type)?['label','output_format','units',...(type==='text'?[]:['min_value','max_value']),'low_warn','high_warn']:
-        type==='tpms'?['pressure_units','temperature_units']:['units']),...PANEL_COLOR_KEYS];
+        type==='tpms'?['pressure_units','temperature_units']:['units'])];
     const table=el('dl',null,p);table.className='editor-summary';
     for(const k of shown)if(Object.hasOwn(q,k)){el('dt',k.replaceAll('_',' '),table);el('dd',String(q[k]),table)}
     if(roles?.required.length)btn('Edit register assignments…',()=>openPanelAssignments(q),p);
@@ -1901,9 +2059,6 @@ function openPanelCreation(slot=null,target=null){
             control('Temperature units','temperature_units',target?[['none','None'],...CREATE_TEMP_UNITS]:CREATE_TEMP_UNITS);
         }else control('Display units','units',type==='gps_driving'?CREATE_SPEED_UNITS:
             type.endsWith('_pressure')?CREATE_PRESSURE_UNITS:type.endsWith('_temperature')?CREATE_TEMP_UNITS:CREATE_UNITS);
-        const colors=el('details',null,display);el('summary','Colors',colors);
-        for(const [title,k] of [['Foreground','foreground_color'],['Background','background_color'],['Timeout warning','timeout_warn_color'],
-            ['Low warning','low_warn_color'],['High warning','high_warn_color']])creationControl(colors,title,d,k,()=>refresh());
         if(roles?.required.length||target&&Object.keys(target.registers||{}).length){
             const inputs=creationSection(details,'Register assignments');
             editorAssignmentControls(inputs,type,d,()=>refresh(),{target,rebuild,editing:!!target});
@@ -2913,20 +3068,24 @@ function previewFormat(value,format){
     const match=/^%\.(\d{1,2})l?f$/.exec(format||'');
     return previewNumber(value,match?Math.min(8,+match[1]):format==='%f'?6:1);
 }
-function previewColor(value,fallback){
-    const s=String(value??'');
-    return /^\+?(?:0x)?[0-9a-f]+$/i.test(s)&&parseInt(s,16)<=0xffffff?
-        '#'+parseInt(s,16).toString(16).padStart(6,'0'):fallback;
+// Match native color_background_blend: multiply each RGB channel by the
+// blend and round to the nearest integer.
+function previewBlendBackground(rgb,blend){
+    return '#'+[1,3,5].map(i=>Math.round(parseInt(rgb.slice(i,i+2),16)*blend)
+        .toString(16).padStart(2,'0')).join('');
+}
+function previewAppearance(){
+    const a=appearanceSettings(data),style=previewStyleOverride??a.style;
+    return {...a,...(a.profiles[style]||{}),style};
 }
 function previewTheme(q){
-    const theme=data?.theme||'classic',vfd=theme==='japanese_vfd',analog=theme==='analog_1970s';
-    const normal=previewColor(q.foreground_color,'#ffa600');
-    return {normal:vfd?'#74f5c2':analog?'#e5dfc9':normal,
-        high:previewColor(q.high_warn_color,'#ff0000')==='#ff0000'&&vfd?'#ff4828':previewColor(q.high_warn_color,'#ff0000'),
-        low:previewColor(q.low_warn_color,'#e0e0e0'),
-        background:vfd?'#071310':analog?'#090909':previewColor(q.background_color,'#000000'),
-        analog,vfd,theme,inactive:vfd?'#245044':analog?'#343434':normal+'38',
-        glow:Number.isFinite(Number(data?.glow??.15))?Math.max(0,Math.min(1,Number(data?.glow??.15))):.15};
+    const appearance=previewAppearance(),theme=appearance.style,
+        vfd=theme==='japanese_vfd',analog=theme==='analog_1970s';
+    const blend=appearance.backgroundBlend;
+    const [background,normal,secondary,accent,inactive,border]=(PREVIEW_PALETTES[appearance.palette]||PREVIEW_PALETTES.amber).map(c=>'#'+c);
+    return {normal,secondary,accent,inactive,border,high:'#ff6750',low:'#8ed6ff',
+        critical:'#ff3232',unavailable:'#929292',background:previewBlendBackground(background,blend),
+        backgroundBlend:blend,analog,vfd,theme,glow:appearance.glow};
 }
 function previewReadings(){
     const {matches,mux}=liveIndexes(),readings=new Map();
@@ -2989,15 +3148,15 @@ function previewDrawGauge(canvas,m,q,style){
             c.arc(x,y,radius,start+from*sweep,start+to*sweep);c.stroke();
         };
         if(style.analog){
-            circle(x,y,130,'#454545');circle(x,y,127,'#292929');circle(x,y,121,'#111211');
-            c.strokeStyle='#858585';c.lineWidth=1.5;c.beginPath();c.arc(x,y,128,3.5,5.5);c.stroke();
+            circle(x,y,130,style.border);circle(x,y,127,style.inactive);circle(x,y,121,style.background);
+            c.strokeStyle=style.secondary;c.lineWidth=1.5;c.beginPath();c.arc(x,y,128,3.5,5.5);c.stroke();
         }else if(!style.vfd){
             arc(0,1,style.normal,1.5,r+12);
         }
         if(thresholds){
             const radius=style.analog?116:r+13;
-            arc(0,m.low,style.analog?'#d34a32':style.low,3.5,radius);
-            arc(m.high,1,style.analog?'#d34a32':style.high,3.5,radius);
+            arc(0,m.low,style.low,3.5,radius);
+            arc(m.high,1,style.high,3.5,radius);
         }
         if(!style.analog){
             const count=30;
@@ -3025,18 +3184,18 @@ function previewDrawGauge(canvas,m,q,style){
         if(style.analog){
             if(hasValue){
                 c.save();c.translate(x,y);c.rotate(start+m.fraction*sweep);
-                c.fillStyle='#f28a36';c.beginPath();c.moveTo(-10,-4);c.lineTo(101,-.7);
+                c.fillStyle=m.warning?color:style.accent;c.beginPath();c.moveTo(-10,-4);c.lineTo(101,-.7);
                 c.lineTo(101,.7);c.lineTo(-10,4);c.closePath();c.fill();c.restore();
             }
-            circle(x,y,10,'#555');circle(x,y,7,'#303030');
-            c.fillStyle='#424242';c.fillRect(x-48,199,96,36);
-            c.fillStyle='#050505';c.fillRect(x-46,201,92,32);
+            circle(x,y,10,style.border);circle(x,y,7,style.inactive);
+            c.fillStyle=style.border;c.fillRect(x-48,199,96,36);
+            c.fillStyle=style.background;c.fillRect(x-46,201,92,32);
         }
     }else{
         const x=vertical?24:34,y=vertical?18:13,width=vertical?27:252,height=vertical?202:26;
-        c.fillStyle=style.analog?'#080808':style.inactive;c.fillRect(x,y,width,height);
+        c.fillStyle=style.inactive;c.fillRect(x,y,width,height);
         if(style.analog){
-            c.strokeStyle='#545454';c.lineWidth=1;c.strokeRect(x,y,width,height);
+            c.strokeStyle=style.border;c.lineWidth=1;c.strokeRect(x,y,width,height);
         }else{
             const count=vertical?24:32;
             const step=(vertical?height:width)/count,gap=style.vfd?2.6:1.8;
@@ -3052,7 +3211,7 @@ function previewDrawGauge(canvas,m,q,style){
             }
         }
         if(thresholds)for(const [f,ink] of [[m.low,style.low],[m.high,style.high]]){
-            c.fillStyle=style.analog?'#d34a32':ink;
+            c.fillStyle=ink;
             if(vertical)c.fillRect(x-5,y+height*(1-f)-1,width+10,2);
             else c.fillRect(x+width*f-1,y-5,2,height+10);
         }
@@ -3066,7 +3225,7 @@ function previewDrawGauge(canvas,m,q,style){
         }
         c.globalAlpha=1;
         if(hasValue&&style.analog){
-            c.fillStyle='#ff9238';c.beginPath();
+            c.fillStyle=m.warning?color:style.accent;c.beginPath();
             if(vertical){
                 const at=y+height*(1-m.fraction);
                 c.moveTo(x-7,at-5);c.lineTo(x+width+3,at);c.lineTo(x-7,at+5);
@@ -3250,15 +3409,15 @@ function previewDrawCar(canvas,tires,style){
     const c=canvas.getContext('2d');if(!c)return;
     c.clearRect(0,0,canvas.width,canvas.height);c.save();c.scale(2,2);c.translate(50,92);
     c.lineJoin='round';c.lineCap='round';
-    const body=style.analog?'#292929':style.vfd?'#245044':style.normal+'35';
-    const outline=style.analog?'#99968b':style.normal;
-    const detail=style.analog?'#777777':style.normal;
+    const body=style.inactive;
+    const outline=style.normal;
+    const detail=style.secondary;
     // Front at the top; geometry adapted from ui/tpms-render.c.
     // Wheel positions correspond to the four readings, never a guessed tire.
     for(let i=0;i<4;i++){
         const left=i%2===0,x=left?-43:27,y=i<2?-60:38,state=tires[i].state;
-        c.fillStyle=state==='leak'?style.high:style.analog?'#101010':style.background;
-        c.strokeStyle=state==='leak'?style.high:state==='valid'?detail:'#687473';
+        c.fillStyle=state==='leak'?style.critical:style.background;
+        c.strokeStyle=state==='leak'?style.critical:state==='valid'?detail:style.unavailable;
         c.lineWidth=state==='leak'?2:1.3;
         c.fillRect(x,y,16,22);c.strokeRect(x,y,16,22);
     }
@@ -3343,7 +3502,7 @@ function previewTpmsView(parent,q,readings,style){
         const leakSpan=el('span',leakText,footer);
         leakSpan.title='Leak status: '+(leak.detail||leakText);
         leakSpan.setAttribute('aria-label','Leak status: '+leakText);
-        if(state==='leak'){leakSpan.style.color=style.high;p.style.color=style.high}
+        if(state==='leak'){leakSpan.style.color=style.critical;p.style.color=style.critical}
     });
     const car=previewCanvas(grid,{w:100,h:184},'preview-car');
     previewDrawCar(car,tires,style);
@@ -3351,7 +3510,7 @@ function previewTpmsView(parent,q,readings,style){
 // Dashboard rotation is view state, keyed by the cell origin and layer
 // number, never by an array index (editing can reorder or delete panels).
 function resetPreviewSelection(){
-    previewMode='dashboard';previewSelectedLayers.clear();
+    previewMode='dashboard';previewStyleOverride=null;previewSelectedLayers.clear();
 }
 function previewLayerNumber(q){return Number(q.layer_index??0)}
 function previewPanelGeometryError(q){
@@ -3430,7 +3589,15 @@ function previewView(){
         for(const n of layers){const o=el('option','Layer '+n,select);o.value=n}
         select.value=layoutLayer;select.onchange=()=>{layoutLayer=+select.value;render()};
     }else btn('Reset layers',()=>{previewSelectedLayers.clear();render()},bar).id='previewReset';
-    el('small','Theme: '+(data.theme||'classic'),bar);
+    const appearance=previewAppearance();
+    const styleLabel=el('label','Preview style',bar);styleLabel.className='live-age';
+    const styleSelect=el('select',null,styleLabel);styleSelect.id='previewStyle';
+    for(const [value,label] of [['','Startup style'],...APPEARANCE_STYLES.map(name=>[name,name])]){
+        const o=el('option',label,styleSelect);o.value=value;
+    }
+    styleSelect.value=previewStyleOverride??'';
+    styleSelect.onchange=()=>{previewStyleOverride=styleSelect.value||null;render()};
+    if(appearance.palette)el('small','Color theme: '+appearance.palette,bar);
     el('p',previewMode==='dashboard'?'Click a panel to cycle its layers. Read-only preview · uses the selected age limit.':
         'Read-only browser approximation · selected layer only · uses the selected age limit.',parent).className='preview-summary';
     el('p',null,parent).id='previewState';
@@ -3446,10 +3613,11 @@ function previewView(){
         const tile=el('section',null,grid);tile.className='preview-panel';tile.dataset.theme=style.theme;
         tile.style.gridArea=(r+1)+'/'+(c+1)+'/span '+h+'/span '+w;
         tile.style.setProperty('--preview-bg',style.background);
+        tile.style.setProperty('--preview-analog-face',style.background);
         tile.style.setProperty('--preview-fg',style.normal);
-        tile.style.setProperty('--preview-warning',style.high);
+        tile.style.setProperty('--preview-warning',style.critical);
         tile.style.setProperty('--preview-glow',style.vfd?style.normal+Math.round(style.glow*255).toString(16).padStart(2,'0'):'transparent');
-        tile.style.setProperty('--preview-border',String(q.border).toLowerCase()==='true'?style.normal:'transparent');
+        tile.style.setProperty('--preview-border',String(q.border).toLowerCase()==='true'?style.border:'transparent');
         const header=el('div',null,tile);header.className='preview-panel-heading';
         const label=q.label||({gps:'GPS',gps_driving:'GPS driving',tpms:'TPMS',info:'Information'}[q.type]||q.type||'Panel');
         el('strong',label,header);

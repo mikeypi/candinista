@@ -46,6 +46,7 @@ add_library(candinsta_shared STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/ui/tpms-analog.c
 
     # Core data model & utilities
+    ${CMAKE_CURRENT_SOURCE_DIR}/core/appearance.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/registers.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/can-decode.c
     ${CMAKE_CURRENT_SOURCE_DIR}/core/sensor.c
@@ -103,12 +104,15 @@ target_link_libraries(candinista
 # Headless core regression tests (no display or CAN interface required).
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(test_appearance tests/test_appearance.c core/appearance.c)
+    target_include_directories(test_appearance PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
+    add_test(NAME appearance COMMAND test_appearance)
     add_executable(test_logging_policy tests/test_logging_policy.c)
     target_include_directories(test_logging_policy PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/core)
     add_test(NAME logging_policy COMMAND test_logging_policy)
     add_executable(test_core tests/test_core.c)
     target_link_libraries(test_core PRIVATE candinsta_shared)
-    foreach(case raw_limits sensor interpolation registers mask can_frame logging_yaml)
+    foreach(case raw_limits sensor interpolation registers mask can_frame logging_yaml appearance_yaml palette_render palette_tpms_threshold)
         add_test(NAME core_${case} COMMAND test_core -p /core/${case})
     endforeach()
 endif()

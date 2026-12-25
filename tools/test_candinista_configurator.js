@@ -731,6 +731,145 @@ test('preview shares monitor, renders layer spans and distinguishes invalid, sta
     assert.equal(run('history.length'),0);
 });
 
+test('global color theme is preserved independently of the browser preview style', () => {
+    const {run}=setup();
+    run("newConfiguration();delete data.style;data.theme='japanese_vfd'");
+    assert.equal(run("previewTheme({}).theme"),'japanese_vfd');
+    assert.equal(run("previewTheme({}).normal"),'#74f5c2');
+    run("data.theme='amber';data.style='analog_1970s'");
+    assert.equal(run("check(false).length"),0);
+    assert.equal(run("previewTheme({}).theme"),'analog_1970s');
+    assert.equal(run("previewTheme({}).normal"),'#ffb340');
+    assert.equal(run("parse(emit(data)).theme"),'amber');
+    assert.equal(run("parse(emit(data)).style"),'analog_1970s');
+    run("delete data.style");
+    assert.equal(run("previewTheme({}).theme"),'classic');
+    run("data.theme='purple'");
+    assert.match(run("check(false).join(',')"),/Unknown color theme/);
+    run("data.theme='amber';data.style='purple'");
+    assert.match(run("check(false).join(',')"),/Unknown gauge style/);
+    run("data.theme='japanese_vfd';data.style='classic'");
+    assert.match(run("check(false).join(',')"),/Legacy style/);
+});
+
+test('legacy panel colors are ignored; explicit migration is undoable and appearance selectors are independent',()=>{
+    const {run,document}=setup();
+    const get=id=>document.getElementById(id);
+    run("data={theme:'japanese_vfd',sensors:[],panels:[{type:'info',foreground_color:'0x123456',background_color:'0x654321',timeout_warn_color:'0x0',low_warn_color:'0x1',high_warn_color:'0x2',low_warn:'2',high_warn:'8'}]};baseline=last=JSON.stringify(data);tab='General';render()");
+    const before=run('JSON.stringify(data)');
+    assert.equal(get('appearanceStyle').value,'japanese_vfd');
+    assert.equal(get('appearanceTheme').value,'teal');
+    assert.equal(run('previewTheme(data.panels[0]).normal'),'#74f5c2');
+    assert.equal(run('previewTheme(data.panels[0]).background'),'#071310');
+    assert.equal(run('JSON.stringify(data)'),before);
+    get('migrateAppearance').click();
+    assert.equal(run('data.style'),'japanese_vfd');assert.equal(run('data.theme'),'teal');
+    assert.equal(run('PANEL_COLOR_KEYS.some(k=>Object.hasOwn(data.panels[0],k))'),false);
+    assert.equal(run('data.panels[0].low_warn'),'2');assert.equal(run('data.panels[0].high_warn'),'8');
+    get('undo').click();assert.equal(run('JSON.stringify(data)'),before);
+    get('redo').click();assert.equal(run('data.theme'),'teal');
+    get('appearanceTheme').value='amber';get('appearanceTheme').onchange();
+    assert.equal(run('data.style'),'japanese_vfd');assert.equal(run('previewTheme({}).normal'),'#ffb340');
+    get('appearanceStyle').value='analog_1970s';get('appearanceStyle').onchange();
+    assert.equal(run('data.theme'),'amber');assert.equal(run('previewTheme({}).normal'),'#ffb340');
+    run("newConfiguration()");
+    assert.equal(run('data.theme'),'amber');assert.equal(run('data.style'),'classic');
+});
+
+test('style profiles resolve independently, inherit common defaults, and preview without editing YAML',()=>{
+    const {run,document}=setup();
+    const get=id=>document.getElementById(id);
+    run(`data=parse('style: japanese_vfd\\nstyles:\\n  classic:\\n    theme: amber\\n    background_blend: 0\\n    glow: 0\\n  japanese_vfd:\\n    theme: teal\\n    background_blend: 1\\n    glow: 0.15\\n  analog_1970s:\\n    theme: ivory\\n    background_blend: 0.25\\n    glow: 0\\nsensors: []\\npanels: []');baseline=last=JSON.stringify(data);tab='Preview';render()`);
+    const original=run('JSON.stringify(data)');
+    assert.equal(run('check(false).length'),0);
+    assert.equal(run('JSON.stringify(parse(emit(data)))'),original);
+    assert.equal(run('previewTheme({}).normal'),'#74f5c2');
+    get('previewStyle').value='analog_1970s';get('previewStyle').onchange();
+    assert.equal(run('previewTheme({}).normal'),'#e5dfc9');
+    assert.equal(run('previewTheme({}).background'),'#020202');
+    assert.equal(run('previewTheme({}).glow'),0);
+    get('previewStyle').value='classic';get('previewStyle').onchange();
+    assert.equal(run('previewTheme({}).normal'),'#ffb340');
+    assert.equal(run('previewTheme({}).background'),'#000000');
+    assert.equal(run('JSON.stringify(data)'),original);
+    assert.equal(run('history.length'),0);assert.equal(run('data.style'),'japanese_vfd');
+    get('previewStyle').value='';get('previewStyle').onchange();
+    assert.equal(run('previewTheme({}).theme'),'japanese_vfd');
+    run("data={style:'japanese_vfd',theme:'red',background_blend:'0.4',glow:'0.2',styles:{analog_1970s:{theme:'ivory',glow:'0'}}}");
+    assert.equal(run("appearanceSettings(data).profiles.classic.palette"),'red');
+    assert.equal(run("appearanceSettings(data).profiles.analog_1970s.backgroundBlend"),0.4);
+    assert.equal(run("appearanceSettings(data).profiles.analog_1970s.glow"),0);
+    run('delete data.theme');
+    assert.equal(run("appearanceSettings(data).profiles.classic.palette"),'amber');
+    assert.equal(run("appearanceSettings(data).profiles.japanese_vfd.palette"),'teal');
+    assert.equal(run("appearanceSettings(data).profiles.analog_1970s.palette"),'ivory');
+    for(const invalid of [[],{unknown:{theme:'red'}},{classic:'red'},{classic:{style:'classic'}},
+        {classic:{theme:'japanese_vfd'}},{classic:{theme:'purple'}},{classic:{glow:'NaN'}},
+        {analog_1970s:{background_blend:'-0.1'}},{japanese_vfd:{glow:'1.1'}}]){
+        run('data.styles='+JSON.stringify(invalid));
+        assert.ok(run('appearanceSettings(data).error'));
+    }
+});
+test('configure styles separately preserves a flat file, is undoable, and edits only the selected profile',()=>{
+    const {run,document}=setup();
+    const get=id=>document.getElementById(id);
+    run("data={theme:'japanese_vfd',background_blend:'0.5',glow:'0.4',sensors:[],panels:[]};baseline=last=JSON.stringify(data);tab='General';render()");
+    const old=run('JSON.stringify(data)');
+    get('splitAppearance').click();
+    assert.equal(run('data.style'),'japanese_vfd');
+    assert.equal(run('Object.hasOwn(data,"theme")'),false);
+    for(const name of ['classic','japanese_vfd','analog_1970s']){
+        assert.equal(get('profileTheme-'+name).value,'teal');
+        assert.equal(get('profileBlend-'+name).value,'0.5');
+        assert.equal(get('profileGlow-'+name).value,'0.4');
+    }
+    get('undo').click();assert.equal(run('JSON.stringify(data)'),old);
+    get('redo').click();assert.ok(get('profileTheme-classic'));
+    get('profileTheme-classic').value='amber';get('profileTheme-classic').onchange();
+    get('profileBlend-classic').value='0';get('profileBlend-classic').onchange();
+    get('profileGlow-classic').value='0';get('profileGlow-classic').onchange();
+    get('appearanceStyle').value='classic';get('appearanceStyle').onchange();
+    assert.equal(run('previewTheme({}).normal'),'#ffb340');
+    assert.equal(run('previewTheme({}).background'),'#000000');
+    assert.equal(run('previewTheme({}).glow'),0);
+    assert.equal(run('data.styles.japanese_vfd.theme'),'teal');
+    assert.equal(run('data.styles.japanese_vfd.glow'),'0.4');
+    assert.equal(run('check(false).length'),0);
+});
+test('background blend is optional, editable, validated and independent of glow', () => {
+    const {run,document}=setup();
+    const get=id=>document.getElementById(id);
+    run("data={theme:'japanese_vfd',glow:'0.4',sensors:[],panels:[]};original=emit(data);baseline=last=JSON.stringify(data);tab='General';render()");
+    const initial=run("JSON.stringify(data)");
+    assert.equal(get('backgroundBlend').value,'1');
+    assert.equal(get('backgroundBlendReset').disabled,true);
+    assert.equal(run("JSON.stringify(data)"),initial);
+    assert.equal(run("previewTheme({}).background"),'#071310');
+    get('backgroundBlend').value='0.5';get('backgroundBlend').onchange();
+    assert.equal(run("parse(emit(data)).background_blend"),'0.5');
+    assert.equal(run("previewTheme({}).background"),'#040a08');
+    assert.equal(run("previewTheme({}).normal"),'#74f5c2');
+    assert.equal(run("previewTheme({}).inactive"),'#245044');
+    assert.equal(run("previewTheme({}).glow"),0.4);
+    assert.equal(run("check(false).length"),0);
+    get('backgroundBlend').value='0';get('backgroundBlend').onchange();
+    assert.equal(run("previewTheme({}).background"),'#000000');
+    get('backgroundBlendReset').click();
+    assert.equal(run("JSON.stringify(data)"),initial);
+    assert.equal(run("previewTheme({}).background"),'#071310');
+    get('undo').click();
+    assert.equal(run("data.background_blend"),'0');
+    for(const bad of ['-0.1','1.1','NaN','Infinity','','hello','0x0',[],{},null,true]){
+        run("data.background_blend="+JSON.stringify(bad));
+        assert.match(run("check(false).join(',')"),/background_blend/);
+    }
+    run("data.theme='classic';data.background_blend='0.5'");
+    assert.equal(run("previewTheme({background_color:'0x123456'}).background"),'#0c0904');
+    run("data.theme='amber';data.style='analog_1970s';data.background_blend='0.5'");
+    assert.equal(run("previewTheme({}).background"),'#0c0904');
+    assert.equal(run("check(false).length"),0);
+});
+
 test('multi-register preview handles GPS fix gating and independent TPMS fields', () => {
     const {run}=setup();
     run(`data={theme:'japanese_vfd',sensors:[],panels:[]};
@@ -1749,7 +1888,7 @@ test('TPMS and GPS creation copy compatible assignments without duplicating pane
     assert.equal(get('creationApply').disabled,false);
     get('creationApply').click();
     assert.equal(run('data.panels[1].pressure_units'),'bar');
-    assert.equal(run('data.panels[1].foreground_color'),'0xffa600');
+    assert.equal(run("Object.hasOwn(data.panels[1],'foreground_color')"),false);
     assert.equal(run('Object.keys(data.panels[1].registers).length'),12);
     assert.equal(run('data.panels[1].layer_index'),'1');
     assert.equal(run('check().length'),0);
@@ -1978,11 +2117,11 @@ test('new configuration is unsaved; undo and redo branch correctly and reset on 
     assert.equal(run('JSON.stringify(parse(emit(data)))'),initial);
     assert.equal(run('tab'),'Dashboard');assert.equal(run('data.sensors.length'),0);
     assert.equal(run('data.panels.length'),0);assert.equal(get('undo').disabled,true);
-    run("data.theme='japanese_vfd';changed();data.glow='0.5';changed()");
+    run("data.style='japanese_vfd';changed();data.glow='0.5';changed()");
     get('undo').click();assert.equal(run('data.glow'),'0.15');
     get('undo').click();assert.equal(run('JSON.stringify(data)'),initial);assert.equal(run('dirty'),true);
     assert.equal(get('editMenuRedo').disabled,false);
-    get('redo').click();assert.equal(run('data.theme'),'japanese_vfd');
+    get('redo').click();assert.equal(run('data.style'),'japanese_vfd');
     run('changed()');assert.equal(run('redoHistory.length'),1);
     get('redo').click();assert.equal(run('data.glow'),'0.5');
     get('undo').click();
@@ -2035,7 +2174,7 @@ test('Save As browses a destination, reviews before writing, adopts saved baseli
         get('remotePickerFile').value=path;get('remotePickerFile').oninput();
         await get('remotePickerOpen').click();
     }
-    run("newConfiguration();data.theme='japanese_vfd';changed();data.glow='0.3';changed()");
+    run("newConfiguration();data.style='japanese_vfd';changed();data.glow='0.3';changed()");
     get('undo').click();
     await run('remoteSaveAs()');
     assert.equal(get('remotePickerOpen').textContent,'Review Save As');
@@ -2161,7 +2300,7 @@ test('remote reconnect preserves the editor and validation distinguishes local, 
     const get=id=>document.getElementById(id);
     assert.equal(get('remoteStatus').hidden,false);
     assert.equal(get('remoteRetry').disabled,false);
-    run("newConfiguration();data.theme='japanese_vfd';changed();check()");
+    run("newConfiguration();data.style='japanese_vfd';changed();check()");
     const snapshot=run('JSON.stringify(data)');
     assert.equal(get('validationScope').textContent,'Local check');
     reachable=true;await get('remoteRetry').click();
